@@ -47,6 +47,7 @@ App
 - **AI mode**：选中时带紫色 accent（`#EEEDFE` bg，`#3C3489` text），触发 AI 调用
 - 切换 mode 不清空当前结果，AI 板块用 skeleton 占位直到数据返回
 - 搜索框有 300ms debounce，防止过度触发补全查询
+- **✨ 与 Ctrl+Enter / Cmd+Enter**：无论屏幕上是否已经有本地词典结果，都做一次不读词库的完整 AI 搜索。发给 AI 的请求不含牛津等本地义项。普通回车、点 AI Lookup 仍是「词典 + 补充」。
 
 ## SuggestList 设计
 

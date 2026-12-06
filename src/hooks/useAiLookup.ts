@@ -1,6 +1,6 @@
 import { useRef, useCallback } from 'react'
 import { useResultStore } from '../stores/resultStore'
-import { useSearchStore, detectLanguage } from '../stores/searchStore'
+import { useSearchStore, detectLanguage, detectQueryType } from '../stores/searchStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import {
   analyzeWord,
@@ -214,6 +214,34 @@ function cancelAllInflight(): void {
   inflight.clear()
   const store = useResultStore.getState()
   store.dropAllCombinedDrafts()
+}
+
+/**
+ * Which lane the current query's AI requests belong to.
+ * Force-AI (✨, and Try Again / tab flips that continue it) is `bypass`:
+ * the model must not be shown the on-screen lexicon entry.
+ * A normal search of a different query must not keep the previous lane.
+ */
+let searchLane: { query: string; tag: SearchTag } = { query: '', tag: 'normal' }
+
+/**
+ * ✨ always uses this tag. `normal` would copy the lexicon senses already on
+ * screen into the prompt (see resolveWordAnchor).
+ */
+const FORCE_AI_TAG: SearchTag = 'bypass'
+
+function setSearchLane(query: string, tag: SearchTag): void {
+  searchLane = { query: normalizeQuery(query), tag }
+}
+
+function laneTag(query: string): SearchTag {
+  if (normalizeQuery(query) !== searchLane.query) return 'normal'
+  return searchLane.tag
+}
+
+/** Tests reset the module-level lane between cases. */
+export function resetAiSearchLane(): void {
+  searchLane = { query: '', tag: 'normal' }
 }
 
 /**
@@ -553,6 +581,25 @@ export function useAiLookup() {
     }
   }, [getCachedCombinedPhrase, setCombinedPhraseResult])
 
+  /**
+   * ✨ Force-AI. Records the bypass lane, then refreshes that lane — never the
+   * dictionary-assisted `normal` lane, even when a lexicon entry is on screen.
+   */
+  const triggerForceAi = useCallback((word: string, learningRoute?: LearningRoute) => {
+    setSearchLane(word, FORCE_AI_TAG)
+    const qt = detectQueryType(word)
+    if (qt === 'phrase' || qt === 'sentence') {
+      return triggerCombinedPhraseQuery(word, true, FORCE_AI_TAG, learningRoute)
+    }
+    return triggerCombinedLookup(word, true, FORCE_AI_TAG, learningRoute)
+  }, [triggerCombinedLookup, triggerCombinedPhraseQuery])
+
+  const rememberSearchLane = useCallback((query: string, tag: SearchTag) => {
+    setSearchLane(query, tag)
+  }, [])
+
+  const searchLaneTag = useCallback((query: string) => laneTag(query), [])
+
   /** Repair only missing collocation notes on current full result (keeps good notes). */
   const repairCollocationNotes = useCallback(async (word: string) => {
     const cognitive = cognitiveFromSearchMode(useSearchStore.getState().mode)
@@ -626,6 +673,9 @@ export function useAiLookup() {
     triggerPhraseQuery,
     triggerCombinedLookup,
     triggerCombinedPhraseQuery,
+    triggerForceAi,
+    rememberSearchLane,
+    searchLaneTag,
     repairCollocationNotes,
     repairConceptExamples,
     cancelAi,

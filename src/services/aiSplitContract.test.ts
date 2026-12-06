@@ -106,6 +106,9 @@ describe('the halves run in parallel off one shared web search', () => {
     expect(hookSrc).toMatch(/normalizeQuery\(wr\.word\) === normalizeQuery\(word\)/)
   })
 
+  // Source guard only. It passes even when the ✨ button never passes tag
+  // 'bypass' (the actual leak). The request body is checked in
+  // src/hooks/forceAiDictionary.test.ts.
   it('force-AI ignores the local dictionary anchor entirely', () => {
     expect(hookSrc).toMatch(/tag !== 'bypass'/)
   })

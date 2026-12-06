@@ -189,7 +189,14 @@ export function App() {
     aiPendingHalves, aiFailedHalves, aiHalfErrors,
   } = useResultStore()
   const { selectWord } = useSearch()
-  const { triggerCombinedLookup, triggerCombinedPhraseQuery, cancelAi } = useAiLookup()
+  const {
+    triggerCombinedLookup,
+    triggerCombinedPhraseQuery,
+    triggerForceAi,
+    rememberSearchLane,
+    searchLaneTag,
+    cancelAi,
+  } = useAiLookup()
   const { status, hasSeenBadge, checkUpdate, cleanupOldApks, setHasSeenBadge, isModalOpen, toastMessage, clearToast, openModal } = useUpdateStore()
   const routingKey = `${mainDictionary}:${monolingualWord}:${monolingualPhrase}:${monolingualSentence}`
   const previousRoutingKeyRef = useRef(routingKey)
@@ -319,9 +326,11 @@ export function App() {
 
     // → Lookup / Core with dictionary L1 on screen: keep L1, fill combined (view switch only if cached)
     if ((next === 'ai' || next === 'core') && searchSource === 'local' && currentWord) {
-      const cached = store.getCachedCombined(currentWord.word)
+      // Dictionary page → Lookup/Core is the dictionary-assisted lane, not force-AI.
+      rememberSearchLane(currentWord.word, 'normal')
+      const cached = store.getCachedCombined(currentWord.word, 'normal')
       if (cached) {
-        store.setCombinedResult(currentWord.word, cached)
+        store.setCombinedResult(currentWord.word, cached, 'normal')
         upgradeHistory(currentWord.word, 'full')
       } else if (store.aiStatus !== 'loading') {
         triggerCombinedLookup(currentWord.word, false, 'normal', activeLearningRouteRef.current)
@@ -330,25 +339,29 @@ export function App() {
       return
     }
 
-    // → AI or Core (OOD / phrase / ai-full): combined call — tab flip is a view-only switch if cached
+    // → AI or Core (OOD / phrase / ai-full): combined call — tab flip is a view-only switch if cached.
+    // Stay on the lane this query already started (force-AI stays bypass, so the
+    // lexicon entry still on screen is not copied into a new request).
     if ((next === 'ai' || next === 'core') && target) {
+      const tag = searchLaneTag(target)
+      rememberSearchLane(target, tag)
       const qt = detectQueryType(target)
       if (qt === 'phrase' || qt === 'sentence') {
         setSearchSource('phrase')
-        const cached = store.getCachedCombinedPhrase(target)
+        const cached = store.getCachedCombinedPhrase(target, tag)
         if (cached) {
-          store.setCombinedPhraseResult(target, cached)
+          store.setCombinedPhraseResult(target, cached, tag)
         } else {
-          triggerCombinedPhraseQuery(target, false, 'normal', activeLearningRouteRef.current)
+          triggerCombinedPhraseQuery(target, false, tag, activeLearningRouteRef.current)
         }
         upgradeHistory(target, 'phrase')
       } else {
         setSearchSource('ai-full')
-        const cached = store.getCachedCombined(target)
+        const cached = store.getCachedCombined(target, tag)
         if (cached) {
-          store.setCombinedResult(target, cached)
+          store.setCombinedResult(target, cached, tag)
         } else {
-          triggerCombinedLookup(target, false, 'normal', activeLearningRouteRef.current)
+          triggerCombinedLookup(target, false, tag, activeLearningRouteRef.current)
         }
         upgradeHistory(target, 'full')
       }
@@ -441,6 +454,7 @@ export function App() {
 
         useSearchStore.getState().setMode(route.mode)
         setSearchSource(route.searchSource)
+        rememberSearchLane(word, route.activeTag ?? 'normal')
         if (route.activeTag) {
           const cached = store.getCachedCombined(word, route.activeTag)
           if (cached) {
@@ -455,6 +469,7 @@ export function App() {
 
         if (plan.kind === 'l1-then-combined') {
           setSearchSource('local')
+          rememberSearchLane(word, 'normal')
           const cachedCombined = store.getCachedCombined(word, 'normal')
           if (cachedCombined) {
             store.setCombinedResult(word, cachedCombined, 'normal')
@@ -464,7 +479,9 @@ export function App() {
             upgradeHistory(word, 'full')
           }
         } else {
-          // Instant mode
+          // Instant mode. A new dictionary search ends any previous force-AI lane
+          // for this word, so a later Try Again does not stay on bypass by accident.
+          rememberSearchLane(word, 'normal')
           const cognitive = cognitiveFromSearchMode(currentMode)
           const cachedFull = store.getCachedAiFull(word, cognitive)
           const cachedAi = store.getCachedAi(result.word)
@@ -498,6 +515,7 @@ export function App() {
         const isPhraseOrSentence = queryType === 'phrase' || queryType === 'sentence'
         setSearchSource(isPhraseOrSentence ? 'phrase' : route.searchSource)
         const activeTag = route.activeTag ?? 'normal'
+        rememberSearchLane(word, activeTag)
 
         if (isPhraseOrSentence) {
           const cachedPhrase = store.getCachedCombinedPhrase(word, activeTag)
@@ -522,6 +540,7 @@ export function App() {
 
         if (queryType === 'phrase' || queryType === 'sentence') {
           setSearchSource('phrase')
+          rememberSearchLane(word, 'normal')
           const cachedPhrase = useResultStore.getState().getCachedCombinedPhrase(word, 'normal')
           if (cachedPhrase) {
             useResultStore.getState().setCombinedPhraseResult(word, cachedPhrase, 'normal')
@@ -531,6 +550,7 @@ export function App() {
           upgradeHistory(word, 'phrase', 'lookup')
         } else {
           setSearchSource('ai-full')
+          rememberSearchLane(word, 'normal')
           const cachedFull = useResultStore.getState().getCachedCombined(word, 'normal')
           if (cachedFull) {
             useResultStore.getState().setCombinedResult(word, cachedFull, 'normal')
@@ -547,12 +567,15 @@ export function App() {
   // Retry is always a fresh request with a new id: it must not be answered from a
   // half-filled cache, and it supersedes whatever is still running for this query.
   function handleRetry() {
+    const route = activeLearningRouteRef.current
     if (searchSource === 'local' && wordResult && (mode === 'ai' || mode === 'core')) {
-      triggerCombinedLookup(wordResult.word, true, 'normal', activeLearningRouteRef.current)
+      // Dictionary page: Try Again refreshes the dictionary-assisted lookup.
+      rememberSearchLane(wordResult.word, 'normal')
+      triggerCombinedLookup(wordResult.word, true, 'normal', route)
     } else if (searchSource === 'phrase' && query) {
-      triggerCombinedPhraseQuery(query, true, 'normal', activeLearningRouteRef.current)
+      triggerCombinedPhraseQuery(query, true, searchLaneTag(query), route)
     } else if (searchSource === 'ai-full' && query) {
-      triggerCombinedLookup(query, true, 'normal', activeLearningRouteRef.current)
+      triggerCombinedLookup(query, true, searchLaneTag(query), route)
     }
   }
 
@@ -579,15 +602,12 @@ export function App() {
     useSearchStore.getState().setMode('ai')
 
     const qt = detectQueryType(word)
-    if (qt === 'phrase' || qt === 'sentence') {
-      setSearchSource('phrase')
-      triggerCombinedPhraseQuery(word, true, 'normal', learningRoute)
-      if (useSettingsStore.getState().historyEnabled) addHistory(word, 'phrase', 'lookup')
-    } else {
-      setSearchSource('ai-full')
-      triggerCombinedLookup(word, true, 'normal', learningRoute)
-      if (useSettingsStore.getState().historyEnabled) addHistory(word, 'full', 'lookup')
-    }
+    const phraseLike = qt === 'phrase' || qt === 'sentence'
+    if (phraseLike) setSearchSource('phrase')
+    else setSearchSource('ai-full')
+    // triggerForceAi records the bypass lane and does not read the lexicon entry.
+    triggerForceAi(word, learningRoute)
+    if (useSettingsStore.getState().historyEnabled) addHistory(word, phraseLike ? 'phrase' : 'full', 'lookup')
   }
 
   // Virtual keyboard occlusion fix (iOS/Android 8-16)
