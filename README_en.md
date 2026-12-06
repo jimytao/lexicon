@@ -193,7 +193,7 @@ Model lists contain text-chat candidates and do not guarantee account access or 
 
 ## ⌨️ Useful Shortcuts & Tips
 
-- **Ctrl + Enter**: Force full AI query execution.
+- **Ctrl + Enter** (Mac: **Cmd + Enter**): Same as the ✨ button. Skips the local dictionary and runs a full AI search. A dictionary entry already on screen is not sent to the AI.
 - **AI icon on search bar (✨)**: Bypass local dictionary and query AI directly.
 - **Comic / Image Workflow**: Take photo / Import images → Batch translate → Side-by-side read.
 - **Cache Management**: Clear history and cache at the bottom of the Settings page.

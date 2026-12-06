@@ -140,6 +140,20 @@ export function SearchBar({ onWordSelect, onHistorySelect, onForceAi }: SearchBa
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === 'Enter' && !e.shiftKey && (e.ctrlKey || e.metaKey)) {
+      // Same path as the ✨ button: a full AI search that does not read the lexicon.
+      // Ctrl+Enter on Windows/Linux, Cmd+Enter on Mac. Checked before plain Enter
+      // so the shortcut cannot fall through into a normal dictionary search.
+      if (e.nativeEvent.isComposing) return
+      e.preventDefault()
+      const finalQuery = (textareaRef.current?.value ?? query).trim()
+      if (!finalQuery) return
+      setSuggestions([])
+      setActiveIndex(-1)
+      onForceAi?.(finalQuery)
+      return
+    }
+
     if (e.key === 'Enter' && !e.shiftKey) {
       // Enter confirms an IME candidate while composition is active; it must
       // not also submit a stale/partial query.
