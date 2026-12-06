@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## Unreleased — 强制 AI 不再沿用屏幕上的词典释义
+## 2026-12-06 — 强制 AI 不再沿用屏幕上的词典释义 (v0.9.34)
 
 ### 用户可见
 1. **点 ✨ 时，AI 不再照着本地词典的义项写**：先查出词库里已有的词（例如 dart），再点 ✨，以前发给 AI 的请求里会带上词典义项，并要求 AI「严格按这些义项」。空白页直接点 ✨ 则没有。现在无论屏幕上有没有词典结果，✨ 都是一次独立的完整 AI 搜索，请求里不含牛津等本地词库的内容。
@@ -11,6 +11,7 @@
 - 原因：`resolveWordAnchor` 只在标签为 `bypass` 时忽略本地词条，但 ✨ 和 ai-full 页的 Try Again 一直传入 `normal`。词库命中后 `wordResult` 仍留在内存里，于是被写进 prompt 的 `RESOLVED TARGET`。
 - `useAiLookup` 新增 `triggerForceAi`（固定 `bypass`）和当前查询的搜索通道；`App` 的 ✨、Try Again、标签切换走这条通道。
 - 旧测试 `force-AI ignores the local dictionary anchor entirely` 只检查源码里有没有 `tag !== 'bypass'`，按钮传错标签时它仍然通过。行为由 `src/hooks/forceAiDictionary.test.ts` 覆盖：词典结果已在屏幕上时，真实请求体不得含词典文本；只改词典文本不得改变强制 AI 请求。
+- 本次验证：57 个测试文件 / 668 项通过；把强制 AI 标签改回 `normal` 时，新测试中 4 项失败，证明它们能抓到原问题。`tsc -b` 与 `vite build` 通过，改动文件 ESLint 无错误。
 
 ## 2026-11-16 — 修复 DeepSeek Flash 偶发「AI returned invalid JSON」 (v0.9.33)
 

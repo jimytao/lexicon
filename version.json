@@ -1,14 +1,14 @@
 {
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUT1FqL1VnbDBDMTU4cG92Q2dPRlZheVZZaEpqNDZDRU9lQVNoL2tXYnBUTVBwNEltazZ6VncxRHdVV3V1WjhJckg5T2xpWkFDQUd3b1kwbHlqQmVaOVR2NDlUS244aUFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk0ODIxMzc1CWZpbGU6TGV4aWNvbl8wLjkuMzNfeDY0LXNldHVwLmV4ZQo0NWZaK1BkYjhmTnRrY3ZLU00zMVJOTjRIajZ1RlF6S2xvb0Zma2RVdzdGUzdVN3FXZWFqaG1BRjBGaDJKNGlzSDNYcGltellWZHE5WUdMQ05BZXZCZz09Cg==",
-                                             "url":  "https://github.com/jimytao/lexicon/releases/download/v0.9.33/Lexicon_0.9.33_x64-setup.exe"
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUT1FqL1VnbDBDMXhZRElUQ1BNQVduYUM4b3l5cksybTJMV2xHUHNlemw1SDlGbWQwbEo0SEsyY2FIL2dOQXM1ZjY4Vm1oQTVJRHJFR1pRRVlxUkhSMjNncnlMZE1QRmdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTU5NDEwCWZpbGU6TGV4aWNvbl8wLjkuMzRfeDY0LXNldHVwLmV4ZQpFQ0pSejV6ZGJscktXQXNuMXk4RHYyUlJtR1l2SE5GbHVwenhrR1JCWENzdHJ1OVkrWFpQSkJnbkdwT1krdVlKSXhFTnROQ0lJMVlKTndRckRNa0tDQT09Cg==",
+                                             "url":  "https://github.com/jimytao/lexicon/releases/download/v0.9.34/Lexicon_0.9.34_x64-setup.exe"
                                          }
                   },
-    "pub_date":  "2026-11-16T09:33:36Z",
-    "version":  "0.9.33",
-    "notes":  "修复 DeepSeek Flash 查词偶发「AI returned invalid JSON」失败\n1. 修复：使用 DeepSeek Flash 时，AI Lookup / Pure Core 约每 15–25 次查词会因模型返回不合规 JSON（末尾多逗号、中文里未转义的英文双引号、字符串内换行）而整次失败，现在会自动修复并正常显示结果。\n2. 改进：合法的 AI 返回原样使用，其他服务商不受影响；只有本来会报错的回答才会尝试修复。\n3. 改进：AI 提示词新增约束，要求 JSON 字符串内不使用裸英文双引号，从源头减少此类错误。\n",
-    "notes_zh":  "修复 DeepSeek Flash 查词偶发「AI returned invalid JSON」失败\n1. 修复：使用 DeepSeek Flash 时，AI Lookup / Pure Core 约每 15–25 次查词会因模型返回不合规 JSON（末尾多逗号、中文里未转义的英文双引号、字符串内换行）而整次失败，现在会自动修复并正常显示结果。\n2. 改进：合法的 AI 返回原样使用，其他服务商不受影响；只有本来会报错的回答才会尝试修复。\n3. 改进：AI 提示词新增约束，要求 JSON 字符串内不使用裸英文双引号，从源头减少此类错误。\n",
-    "notes_en":  "Fix occasional \"AI returned invalid JSON\" lookup failures with DeepSeek Flash.\n1. **Fix**: With DeepSeek Flash, roughly 1 in 15–25 AI Lookup / Pure Core lookups failed because the model returned malformed JSON (trailing commas, unescaped double quotes inside Chinese text, raw line breaks inside strings). These responses are now repaired automatically and the result displays normally.\n2. **Improved**: Valid AI responses are used exactly as returned, so other providers are unaffected; only responses that would otherwise fail are repaired.\n3. **Improved**: The AI prompt now asks models not to put bare double quotes inside JSON strings, reducing this error at the source.\n",
+    "pub_date":  "2026-12-06T12:19:44Z",
+    "version":  "0.9.34",
+    "notes":  "强制 AI（✨）不再沿用屏幕上的本地词典释义\n1. 修复：先查出词库里已有的词再点 ✨，以前发给 AI 的请求会带上本地词典义项，并要求 AI「严格按这些义项」写。现在无论屏幕上有没有词典结果，✨ 都是一次独立的完整 AI 搜索，不含牛津等本地词库内容。\n2. 修复：同一次强制 AI 的「再试一次」，以及在 Lookup / Pure Core 之间切换，也不再把词典义项塞回请求。普通搜索（回车、点 AI Lookup）仍是「先显示词典，再让 AI 补充」。\n3. 修复：Ctrl+Enter（Mac 为 Cmd+Enter）恢复为强制 AI 搜索，与点 ✨ 相同；此前会变成普通搜索。\n",
+    "notes_zh":  "强制 AI（✨）不再沿用屏幕上的本地词典释义\n1. 修复：先查出词库里已有的词再点 ✨，以前发给 AI 的请求会带上本地词典义项，并要求 AI「严格按这些义项」写。现在无论屏幕上有没有词典结果，✨ 都是一次独立的完整 AI 搜索，不含牛津等本地词库内容。\n2. 修复：同一次强制 AI 的「再试一次」，以及在 Lookup / Pure Core 之间切换，也不再把词典义项塞回请求。普通搜索（回车、点 AI Lookup）仍是「先显示词典，再让 AI 补充」。\n3. 修复：Ctrl+Enter（Mac 为 Cmd+Enter）恢复为强制 AI 搜索，与点 ✨ 相同；此前会变成普通搜索。\n",
+    "notes_en":  "Force-AI (✨) no longer reuses the local dictionary entry on screen.\n1. **Fix**: Pressing ✨ after a dictionary hit used to send the local dictionary senses to the AI with an instruction to follow them exactly. ✨ is now always an independent full AI search, with no Oxford or other local dictionary content in the request.\n2. **Fix**: Try Again on a force-AI result, and switching between Lookup and Pure Core, no longer put the dictionary senses back into the request. Normal search (Enter, or tapping AI Lookup) still shows the dictionary first and lets the AI add to it.\n3. **Fix**: Ctrl+Enter (Cmd+Enter on Mac) is a force-AI search again, the same as ✨. It had been running a normal search.\n",
     "is_major":  false
 }
