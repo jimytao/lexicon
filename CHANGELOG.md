@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## 2026-12-20 / 21 — 历史记录保存并显示 IN / OUT；AI 结果按方向区分；AI 漏字段不再让结果页崩溃（未发布）
+## 2026-12-20 / 21 — 历史记录保存并显示 IN / OUT；AI 结果按方向区分；AI 漏字段不再让结果页崩溃；多个词性分开显示（未发布）
 
 ### 用户可见
 1. **历史记录能看出当时是 IN 还是 OUT**：每次查询会把提交时的方向存进这条历史，历史列表每条旁边显示 IN / OUT 小标记。
@@ -12,13 +12,14 @@
 7. **修复：同一内容换方向再查，仍显示上一个方向的 AI 分析。** 现在每条 AI 结果都记着生成时的方向，方向不同就重新请求（例如同一句先 IN 后 OUT，第二次会按「你自己写的句子」分析并记入 OUT 画像）。同方向再查、Lookup ↔ Pure Core 切换仍直接用缓存。以前保存的缓存没有记录方向，照常使用，不会因此重新请求。
 8. **修复：AI 的单词回复漏了词性、或把词性写成列表时，结果页整块变成「Rendering error」。** 现在照常显示单词，词性列表显示为多个标签，缺了就不显示；音标、拼写不是文字时同样不再出错，已存进缓存的旧结果也适用。
 9. **修复：结果页出错后，查别的词或换模式，错误卡片仍不消失，只能点「重试」。** 现在新结果到来或切换模式时自动恢复；只是打字不会触发。
+10. **一串词性分开显示**：AI 把词性写成 `noun; verb (slang)`、`noun, verb`、`名词、动词` 等形式时，以前整串只显示成一个灰色标签，现在每个词性一个标签。括号里的内容不拆开，例如 `verb (transitive, intransitive)` 仍是一个标签；重复的只显示一次。`verb (slang)`、`Noun`、`adjective` 这类写法也会显示对应颜色。
 
 ### 工程与验证
 - `HistoryEntry.direction?`；`historyStore.add / upgrade` 增加可选 `direction`；`searchStore.historyReplay` 保存回放状态；新增 `utils/historyDirection.ts` 的 `resolveSubmitDirection`。设计、测试清单与变异结果见 `lexicon-docs/13-history-direction-tag.md`。
 - `App.upgradeHistory` 与 `useSearch.selectWord` 在调用时读取 `historyEnabled`。
 - `AiFullResult` / `PhraseResult.learningRoute?` 由 `withCheckedInsight` 写入；`resultStore.getCachedCombined / getCachedCombinedPhrase / getCachedAiFull` 增加可选 `route`，进行中的请求（draft）也记录方向，另一方向不能接回；`utils/combinedResult.ts` 新增 `madeForRoute / pairMadeForRoute`。历史条目「上次是普通搜索还是 ✨」的判断不看方向，只有复用结果时才看。
-- 新增 `utils/aiTextFields.ts`（`plainText / posText / tidyWordHead / tidyCorrectForm`）：`aiFullLookup` 解析后整理 `pos / phonetic / correctForm`，`aiPhraseQuery` 整理 `correctForm`；`WordHeader` 显示前再整理一次。`ErrorBoundary` 新增 `resetKeys`，App 传入模式与五种结果。
-- 三轮都先写测试：实现前分别有 22、17、16 项因缺少功能失败。最终 66 个测试文件 / 760 项通过；变异测试共 97 个，杀掉 96 个，余 1 个行为等价。`tsc -b`、Web 与扩展构建通过，ESLint 0 error。浏览器预览用模拟 AI 实测通过；未用真实 AI 服务，未在 Android / iOS / Tauri 实机测试。
+- 新增 `utils/aiTextFields.ts`（`plainText / posText / tidyWordHead / tidyCorrectForm`）：`aiFullLookup` 解析后整理 `pos / phonetic / correctForm`，`aiPhraseQuery` 整理 `correctForm`；`WordHeader` 显示前再整理一次。词性标签由新增的 `posLabels`（拆分）和 `posColorKey`（选颜色）生成，存储的 `pos` 文字不变。`ErrorBoundary` 新增 `resetKeys`，App 传入模式与五种结果。
+- 四轮都先写测试：实现前分别有 22、17、16、34 项因缺少功能失败。最终 67 个测试文件 / 798 项通过；变异测试共 120 个，杀掉 118 个，余 2 个行为等价或实际无差别。`tsc -b`、Web 与扩展构建通过，ESLint 0 error。浏览器预览用模拟 AI 实测通过；前三轮另在 Chrome 里用真实 AI 服务测过。未在 Android / iOS / Tauri 实机测试。
 
 ## 2026-12-06 — 强制 AI 不再沿用屏幕上的词典释义 (v0.9.34)
 

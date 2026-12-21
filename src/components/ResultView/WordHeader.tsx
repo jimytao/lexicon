@@ -4,7 +4,7 @@ import { detectLanguage } from '../../stores/searchStore'
 import { playPronunciation } from '../../services/audio'
 import { useResolvedDark } from '../../hooks/useResolvedDark'
 import { useT } from '../../i18n'
-import { plainText, posText } from '../../utils/aiTextFields'
+import { plainText, posColorKey, posLabels } from '../../utils/aiTextFields'
 
 interface WordHeaderProps {
   word: string
@@ -24,11 +24,11 @@ export function WordHeader(props: WordHeaderProps) {
   // Answers already in the cache may hold a missing or non-text field.
   const word = plainText(props.word)
   const phonetic = plainText(props.phonetic)
-  const pos = posText(props.pos)
   const t = useT()
   const darkMode = useResolvedDark()
   const { pronunciationAccent, autoPlayPronunciation } = useSettingsStore()
-  const posList = pos.split('/').filter(Boolean)
+  // "noun; verb (slang)", "名词、动词" and "noun/verb" each give one badge per part.
+  const posList = posLabels(props.pos)
   const isEnglish = detectLanguage(word) === 'en'
 
   const [playingAccent, setPlayingAccent] = useState<'uk' | 'us' | 'generic' | null>(null)
@@ -59,7 +59,7 @@ export function WordHeader(props: WordHeaderProps) {
         <h1 className="text-4xl font-extrabold tracking-tight text-foreground break-words min-w-0">{word}</h1>
         <div className="flex gap-1.5 flex-wrap">
           {posList.map((p) => {
-            const palette = POS_COLORS[p] ?? { bg: '#F3F4F6', text: '#374151', darkBg: '#1F2937', darkText: '#D1D5DB' }
+            const palette = POS_COLORS[posColorKey(p)] ?? { bg: '#F3F4F6', text: '#374151', darkBg: '#1F2937', darkText: '#D1D5DB' }
             const badgeBg = darkMode ? palette.darkBg : palette.bg
             const badgeText = darkMode ? palette.darkText : palette.text
             return (

@@ -53,3 +53,33 @@ describe('word header with incomplete AI fields', () => {
     expect(() => header('noun', '', { word: 'dart' })).not.toThrow()
   })
 })
+
+/** P2 (lexicon-docs/13 part 4): one string with several parts of speech shows one badge each. */
+const badgeColors = (html: string) =>
+  [...html.matchAll(/tracking-widest[^>]*style="background-color:([^;]+);[^"]*"[^>]*>([^<]*)<\/span>/g)].map((m) => [m[2], m[1]])
+
+describe('word header with several parts of speech in one string', () => {
+  it('(control) "noun/verb" keeps its two badges and colours', () => {
+    expect(badgeColors(header('noun/verb'))).toEqual([['noun', '#E6F1FB'], ['verb', '#EAF3DE']])
+  })
+
+  it('"noun; verb (slang)" shows two badges, the second in the verb colour', () => {
+    expect(badgeColors(header('noun; verb (slang)'))).toEqual([['noun', '#E6F1FB'], ['verb (slang)', '#EAF3DE']])
+  })
+
+  it('"名词、动词" shows two badges', () => {
+    expect(badges(header('名词、动词'))).toEqual(['名词', '动词'])
+  })
+
+  it('a repeated part of speech is shown once', () => {
+    expect(badges(header('noun/noun'))).toEqual(['noun'])
+  })
+
+  it('"Noun" and "adjective" get the noun and adj colours', () => {
+    expect(badgeColors(header('Noun, adjective'))).toEqual([['Noun', '#E6F1FB'], ['adjective', '#FAEEDA']])
+  })
+
+  it('an unknown part of speech stays grey', () => {
+    expect(badgeColors(header('abbr'))).toEqual([['abbr', '#F3F4F6']])
+  })
+})

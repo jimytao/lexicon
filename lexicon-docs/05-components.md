@@ -378,7 +378,8 @@ interface SuggestListProps {
 }
 
 // WordHeader（2026-12-21：显示前用 plainText / posText 整理，兼容缓存里的缺失或非文字字段；
-// pos 为列表时按 noun/verb 显示多个标签）
+// pos 为列表时按 noun/verb 显示多个标签。第四部分：posLabels 按 / ; , | 和全角 ／ ； ， 、 拆分，
+// 括号内不拆、去重；posColorKey 取开头英文单词选颜色，adjective→adj、adverb→adv、n→noun、v→verb）
 interface WordHeaderProps {
   word: string
   phonetic: string
