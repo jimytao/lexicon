@@ -1,4 +1,5 @@
 import { detectLanguage } from '../stores/searchStore'
+import { tidyCorrectForm, tidyWordHead } from '../utils/aiTextFields'
 import {
   normalizeCoreModules,
   normalizeCorePhraseModules,
@@ -1019,6 +1020,7 @@ export async function aiFullLookup(
     const parsed = JSON.parse(cleaned) as AiFullResult
     if (!parsed.meanings) parsed.meanings = []
     if (!parsed.examples) parsed.examples = []
+    tidyWordHead(parsed)
     return withCheckedInsight(parsed, { route: learningRoute, referenceIds })
   } catch { /* fall through */ }
   const objMatch = cleaned.match(/\{[\s\S]*\}/)
@@ -1027,6 +1029,7 @@ export async function aiFullLookup(
       const parsed = JSON.parse(objMatch[0]) as AiFullResult
       if (!parsed.meanings) parsed.meanings = []
       if (!parsed.examples) parsed.examples = []
+      tidyWordHead(parsed)
       return withCheckedInsight(parsed, { route: learningRoute, referenceIds })
     } catch { /* fall through */ }
   }
@@ -1149,6 +1152,7 @@ export async function aiPhraseQuery(
       throw new Error(`AI returned invalid JSON for phrase query`)
     }
   }
+  tidyCorrectForm(parsed)
   // Only the learner's own English can be praised or blamed; a Chinese OUT query
   // is an expression need and its correctForm is a translation.
   const learnerText = learningRoute === 'out' && lang === 'en' ? phrase : undefined

@@ -4,6 +4,7 @@ import { detectLanguage } from '../../stores/searchStore'
 import { playPronunciation } from '../../services/audio'
 import { useResolvedDark } from '../../hooks/useResolvedDark'
 import { useT } from '../../i18n'
+import { plainText, posText } from '../../utils/aiTextFields'
 
 interface WordHeaderProps {
   word: string
@@ -19,7 +20,11 @@ const POS_COLORS: Record<string, { bg: string; text: string; darkBg: string; dar
   phrase: { bg: '#FAECE7', text: '#712B13', darkBg: '#3D1608', darkText: '#F0906A' },
 }
 
-export function WordHeader({ word, phonetic, pos }: WordHeaderProps) {
+export function WordHeader(props: WordHeaderProps) {
+  // Answers already in the cache may hold a missing or non-text field.
+  const word = plainText(props.word)
+  const phonetic = plainText(props.phonetic)
+  const pos = posText(props.pos)
   const t = useT()
   const darkMode = useResolvedDark()
   const { pronunciationAccent, autoPlayPronunciation } = useSettingsStore()

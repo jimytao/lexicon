@@ -272,6 +272,7 @@ Analyze this word and return the JSON.`
 词库缺失（或 Mode 3 全量）单词的 AI 生成。返回 `AiFullResult`。`cognitive: 'lookup' | 'core'` 决定 prompt 与缓存分轨。
 
 - AI 与本地 DB 共用 `resolveDictionaryContext(query, settings)`：当前查询类型的 Monolingual 开关优先，输出与词典均为英语；否则英汉→中文、英越→越南语、英英→英语。`resolveLearnerLanguagePolicy(query, settings)` 在同一份有效词典结果上进一步确定学习者身份：英汉=`zh`，英越=`vi`，英英=`en` 且没有第二辅助语言。AI 直接读取已 hydration 的实时 settings store，避免刚切换后继续使用旧持久化配置。
+- 解析后整理头部字段（2026-12-21，`utils/aiTextFields.ts`）：单词结果 `pos` 为文字（列表用 `/` 连接，缺失或其他类型为空串）、`phonetic` 为文字、`correctForm` 为文字或删除；词组 / 句子结果只整理 `correctForm`。不改 prompt。
 - `aiFullLookup` / `aiPhraseQuery` 的内部 options 可携带提交瞬间的 `learningRoute`。UI 在发起搜索前冻结它，后续切换 IN / OUT 不得让在途请求重新读取可变方向；未显式传入时才兼容回退到当前 store。
 
 - 共用：`correctForm`、`phonetic`、`pos`、`coreConcept`、`meanings`（含 scene）、`etymology`、`synonyms`、`examples` 等

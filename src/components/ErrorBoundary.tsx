@@ -4,6 +4,8 @@ import { translations } from '../i18n'
 
 interface Props {
   children: ReactNode
+  /** When any of these changes (Object.is) while the error card shows, try drawing again. */
+  resetKeys?: unknown[]
 }
 
 interface State {
@@ -19,6 +21,15 @@ export class ErrorBoundary extends Component<Props, State> {
 
   static getDerivedStateFromError(error: Error): State {
     return { hasError: true, error }
+  }
+
+  componentDidUpdate(prevProps: Props) {
+    if (!this.state.hasError) return
+    const prev = prevProps.resetKeys ?? []
+    const next = this.props.resetKeys ?? []
+    if (prev.length !== next.length || next.some((key, i) => !Object.is(key, prev[i]))) {
+      this.setState({ hasError: false, error: null })
+    }
   }
 
   componentDidCatch(error: Error, info: { componentStack: string }) {

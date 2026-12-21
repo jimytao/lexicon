@@ -377,12 +377,16 @@ interface SuggestListProps {
   visible: boolean
 }
 
-// WordHeader
+// WordHeader（2026-12-21：显示前用 plainText / posText 整理，兼容缓存里的缺失或非文字字段；
+// pos 为列表时按 noun/verb 显示多个标签）
 interface WordHeaderProps {
   word: string
   phonetic: string
   pos: string
 }
+
+// ErrorBoundary（App 结果区）：resetKeys 任一项变化（Object.is）且正显示错误卡片时自动清除；
+// App 传 [mode, wordResult, aiFullResult, phraseResult, combinedResult, combinedPhraseResult]
 
 // MeaningList
 // 渲染 cleanDictionaryMeaning()（src/utils/meaningLabels.ts）的结果：语法 / 语体标签

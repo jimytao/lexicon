@@ -870,7 +870,7 @@ export function App() {
               </div>
 
               <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-                <ErrorBoundary>
+                <ErrorBoundary resetKeys={[mode, wordResult, aiFullResult, phraseResult, combinedResult, combinedPhraseResult]}>
                 {showEmptyHome ? (
                   // 整屏几何居中（任意默认模式一致；不随底部菜单滚动显隐跳动）
                   <div className="fixed inset-0 z-[5] flex flex-col items-center justify-center pointer-events-none text-foreground-muted px-6">

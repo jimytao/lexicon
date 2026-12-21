@@ -137,6 +137,7 @@ Tauri 2（PC: Windows 本地构建 / macOS GitHub Actions 云端构建）
 - 另有增量 `aiAnalysis` + `aiCache`
 - **AI 结果按方向复用（2026-12-21）**：每条 `AiFullResult` / `PhraseResult` 带 `learningRoute`（生成时的 IN / OUT / irrelevant）。读缓存、接回进行中的请求都要传本次 route，不一致视为没有缓存；旧缓存没有该字段则照常使用。同一查询只保留一份缓存（最近方向）；判断 normal / ✨ 通道时不看方向
 - 「历史记录」关闭时任何路径都不写历史（`historyEnabled` 在调用时读取，勿用渲染时的闭包值）
+- **AI 头部字段先整理再用（2026-12-21）**：`aiFullLookup` 用 `tidyWordHead`、`aiPhraseQuery` 用 `tidyCorrectForm`（`utils/aiTextFields.ts`），保证 `pos / phonetic` 为文字、`correctForm` 为文字或不存在。新增读取这些字段的页面不要假设 AI 一定给了文字；结果区 `ErrorBoundary` 的 `resetKeys` 在新结果或换模式时清除错误卡片
 
 历史约 100 条；AI 追问（chat）缓存 key 使用 `cognitiveCacheKey`（Lookup=`q`，Pure Core=`q::core`），与 AI 结果缓存分轨一致；词面仍用 `normalizeQuery`。
 
