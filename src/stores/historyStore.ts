@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { normalizeQuery } from '../utils/text'
-import type { CognitiveMode } from '../types'
+import type { CognitiveMode, LearningDirection } from '../types'
 
 const HISTORY_LIMIT = 100
 
@@ -13,12 +13,16 @@ export interface HistoryEntry {
   lookupAiMode: AiMode
   /** Pure Core 轨：full / phrase（Core 不做 analyze） */
   coreAiMode: AiMode
+  /** IN / OUT used by the latest lookup. Absent on entries saved before it was recorded. */
+  direction?: LearningDirection
 }
 
 interface HistoryStore {
   words: HistoryEntry[]
-  add: (word: string, aiMode?: AiMode, cognitive?: CognitiveMode) => void
-  upgrade: (word: string, aiMode: AiMode, cognitive?: CognitiveMode) => void
+  /** Omit `direction` when only revisiting an entry: its stored direction is kept. */
+  add: (word: string, aiMode?: AiMode, cognitive?: CognitiveMode, direction?: LearningDirection) => void
+  /** `direction` is used only if the entry has to be created; an existing one is never retagged. */
+  upgrade: (word: string, aiMode: AiMode, cognitive?: CognitiveMode, direction?: LearningDirection) => void
   remove: (word: string) => void
   clear: () => void
 }
@@ -41,14 +45,16 @@ function migrateEntry(raw: unknown): HistoryEntry | null {
     ?? (obj.aiMode as AiMode | undefined)
     ?? null
   const coreAiMode = (obj.coreAiMode as AiMode | undefined) ?? null
-  return { word, lookupAiMode, coreAiMode }
+  const entry: HistoryEntry = { word, lookupAiMode, coreAiMode }
+  if (obj.direction === 'in' || obj.direction === 'out') entry.direction = obj.direction
+  return entry
 }
 
 export const useHistoryStore = create<HistoryStore>()(
   persist(
     (set, get) => ({
       words: [],
-      add: (word, aiMode = null, cognitive = 'lookup') => {
+      add: (word, aiMode = null, cognitive = 'lookup', direction) => {
         const normalized = normalizeQuery(word)
         if (!normalized) return
         const existing = get().words.find((e) => normalizeQuery(e.word) === normalized)
@@ -64,25 +70,16 @@ export const useHistoryStore = create<HistoryStore>()(
             ? (aiMode ?? base.coreAiMode)
             : base.coreAiMode,
         }
-        // Plain Instant add (aiMode null): just bump to front, keep track flags
-        if (aiMode === null) {
-          set({
-            words: [{
-              word: normalized,
-              lookupAiMode: base.lookupAiMode,
-              coreAiMode: base.coreAiMode,
-            }, ...filtered].slice(0, HISTORY_LIMIT),
-          })
-          return
-        }
+        if (direction) newEntry.direction = direction
+        // Plain Instant add (aiMode null) just bumps to front: the track flags above stay as they were.
         set({ words: [newEntry, ...filtered].slice(0, HISTORY_LIMIT) })
       },
-      upgrade: (word, aiMode, cognitive = 'lookup') => {
+      upgrade: (word, aiMode, cognitive = 'lookup', direction) => {
         const normalized = normalizeQuery(word)
         if (!normalized) return
         const exists = get().words.some((e) => normalizeQuery(e.word) === normalized)
         if (!exists) {
-          get().add(word, aiMode, cognitive)
+          get().add(word, aiMode, cognitive, direction)
           return
         }
         set({

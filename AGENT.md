@@ -46,6 +46,7 @@
 | `lexicon-docs/08-ai-learning-system-and-profile.md` | User Profile、Lexicon Memory |
 | `lexicon-docs/09-ui-ux-design-system.md` | UI/UX 规范、间距、反模式（**改 UI 必读**） |
 | `lexicon-docs/12-learner-evidence-audit.md` | 2026-10-29 基线、问题证据、气泡要求、执行 / 验收与 10-30 文档覆盖复核；附三库比对报告（后续改动先查此记录） |
+| `lexicon-docs/13-history-direction-tag.md` | 历史记录的 IN / OUT 标记：需求日志、plan、测试设计与变异 / 蜕变验证结果（改方向或历史逻辑前先读） |
 | `lexicon-docs/10-browser-extension.md` | 浏览器扩展（MV3）：**P0–P4 已完成，待 Chromium 人工验收与商店提交**（动扩展相关代码前必读） |
 | `lexicon-docs/README.md` | docs 目录总览 |
 | `workflow.md`（根目录） | 发版 SOP（版本号、Release Notes、打包） |
@@ -134,6 +135,8 @@ Tauri 2（PC: Windows 本地构建 / macOS GitHub Actions 云端构建）
 - `aiFullResult` + `aiFullCache`（Lookup / Pure Core **分轨**：`q` vs `q::core`）
 - `phraseResult` + `phraseCache`（同上分轨）
 - 另有增量 `aiAnalysis` + `aiCache`
+- **AI 结果按方向复用（2026-12-21）**：每条 `AiFullResult` / `PhraseResult` 带 `learningRoute`（生成时的 IN / OUT / irrelevant）。读缓存、接回进行中的请求都要传本次 route，不一致视为没有缓存；旧缓存没有该字段则照常使用。同一查询只保留一份缓存（最近方向）；判断 normal / ✨ 通道时不看方向
+- 「历史记录」关闭时任何路径都不写历史（`historyEnabled` 在调用时读取，勿用渲染时的闭包值）
 
 历史约 100 条；AI 追问（chat）缓存 key 使用 `cognitiveCacheKey`（Lookup=`q`，Pure Core=`q::core`），与 AI 结果缓存分轨一致；词面仍用 `normalizeQuery`。
 
@@ -310,9 +313,9 @@ Tauri 2（PC: Windows 本地构建 / macOS GitHub Actions 云端构建）
 - Tailwind **v4**（非 v3），配置在 `src/index.css`
 - sql.js **不能**加入 `optimizeDeps.exclude`，否则浏览器无法 import CJS，词库加载失败
   （注意：部分旧文档示例仍写 `exclude: ['sql.js']`，以本备忘与实际 `vite.config` 为准）
-- `historyStore`：Zustand persist（localStorage），不走 `DBService.addHistory`
+- `historyStore`：Zustand persist（localStorage），不走 `DBService.addHistory`；每条带可选 `direction`（提交时的 IN / OUT，旧记录没有且不猜测）。浏览历史不写方向，只有查询才写；`migrateEntry` 按字段重建，新增字段必须在那里保留
 - `settingsStore`：`aiApiKeys` / `aiModels` 按服务商分 key；`searchProvider`（`tavily`\|`brave`）+ `searchApiKeys` 同理；含 `appearance`、`coreModules`、`enableProfileDiagnostic`、`defaultLearningDirection` 等。解析当前联网搜索 Key 用导出的 `resolveSearchApiKey()`；联网是否生效只看 `ai.ts` 的 `webSearchReady()`
-- `searchStore`：`queryType`（word / phrase / sentence，`setQuery` 时自动推断）+ 当前会话 `learningDirection`（IN / OUT）
+- `searchStore`：`queryType`（word / phrase / sentence，`setQuery` 时自动推断）+ 当前会话 `learningDirection`（IN / OUT）+ `historyReplay`（点开历史时临时显示当时方向，换词即恢复用户选择）。查询入口取方向一律用 `resolveSubmitDirection()`
 - `capacitor.config.ts`：`server.androidScheme: 'http'`；`plugins.CapacitorHttp.enabled: true`；`plugins.Keyboard.resize: 'none'`
 - Android：`windowSoftInputMode="adjustResize"`；键盘遮挡由 `App.tsx` 监听 Capacitor Keyboard 事件动态处理
 - Android：`networkSecurityConfig` 信任用户 CA + 允许明文（代理兼容）

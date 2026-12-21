@@ -91,6 +91,14 @@ export function HistoryList({ onSelect }: HistoryListProps) {
                 <span className={`text-sm font-medium text-foreground min-w-0 flex-1 ${isExpanded ? 'whitespace-normal break-words' : 'truncate'}`}>
                   {word}
                 </span>
+                {entry.direction && (
+                  <span
+                    className="w-6 shrink-0 mt-0.5 text-right text-[9px] font-bold leading-4 tracking-wide text-foreground-muted/70"
+                    title={t(entry.direction === 'in' ? 'history.directionIn' : 'history.directionOut')}
+                  >
+                    {entry.direction === 'in' ? 'IN' : 'OUT'}
+                  </span>
+                )}
                 <span className="flex items-center gap-1.5 shrink-0" aria-label={t('history.tracks')}>
                   <TrackStar
                     lit={lookupCached}

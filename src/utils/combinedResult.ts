@@ -7,7 +7,26 @@
  */
 
 import { normalizeQuery } from './text'
-import type { AiFullResult, PhraseResult, CombinedAiResult, CombinedPhraseResult } from '../types'
+import type { AiFullResult, PhraseResult, CombinedAiResult, CombinedPhraseResult, LearningRoute } from '../types'
+
+/**
+ * Whether a stored AI answer may be reused for a lookup in `route`. Answers saved
+ * before the direction was recorded, and callers that do not say, are accepted.
+ */
+export function madeForRoute(
+  result: { learningRoute?: LearningRoute } | null | undefined,
+  route?: LearningRoute,
+): boolean {
+  return !route || !result?.learningRoute || result.learningRoute === route
+}
+
+/** Both halves of a combined answer must have been made for `route`. */
+export function pairMadeForRoute(
+  pair: { lookup?: { learningRoute?: LearningRoute } | null; core?: { learningRoute?: LearningRoute } | null },
+  route?: LearningRoute,
+): boolean {
+  return madeForRoute(pair.lookup, route) && madeForRoute(pair.core, route)
+}
 
 export type SearchTag = 'normal' | 'bypass'
 

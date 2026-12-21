@@ -212,6 +212,8 @@ export interface AiFullResult {
   /** Evidence lane used to generate profileInsight; absent on legacy caches. */
   profileInsightDirection?: LearningDirection
   profileInsightVersion?: number
+  /** IN / OUT / irrelevant this answer was generated for; absent on older caches. */
+  learningRoute?: LearningRoute
 }
 
 export type WordAIResult = AiFullResult
@@ -262,6 +264,8 @@ export interface PhraseResult {
   profileInsight?: string
   profileInsightDirection?: LearningDirection
   profileInsightVersion?: number
+  /** IN / OUT / irrelevant this answer was generated for; absent on older caches. */
+  learningRoute?: LearningRoute
 }
 
 export type PhraseAnalysisResult = PhraseResult

@@ -248,22 +248,23 @@ export function resetAiSearchLane(): void {
  * Attach to a request already running for this query instead of starting a
  * second one (tab flip, revisit from history). Returns true when attached.
  */
-function attachInflight(kind: 'word' | 'phrase', query: string, tag: SearchTag): boolean {
+function attachInflight(kind: 'word' | 'phrase', query: string, tag: SearchTag, route: LearningRoute): boolean {
   const key = inflightKey(kind, query, tag)
   if (!inflight.has(key)) return false
-  if (useResultStore.getState().showCombinedDraft(query, tag, kind)) return true
+  // A request running for the other direction is cancelled and replaced, never shown.
+  if (useResultStore.getState().showCombinedDraft(query, tag, kind, route)) return true
   // The store forgot the draft (reset / cache clear): the request is orphaned.
   abortInflight(key)
   return false
 }
 
-function startInflight(kind: 'word' | 'phrase', query: string, tag: SearchTag): InflightRequest {
+function startInflight(kind: 'word' | 'phrase', query: string, tag: SearchTag, route: LearningRoute): InflightRequest {
   const key = inflightKey(kind, query, tag)
   // Retry / force refresh of the same query: the new request replaces the old one.
   abortInflight(key)
   enforceInflightLimit()
   const controller = new AbortController()
-  const id = useResultStore.getState().beginCombined(query, tag, kind)
+  const id = useResultStore.getState().beginCombined(query, tag, kind, route)
   const entry = { id, controller }
   inflight.set(key, entry)
   return entry
@@ -432,19 +433,20 @@ export function useAiLookup() {
     word: string,
     forceRefresh = false,
     tag: SearchTag = 'normal',
-    learningRoute?: LearningRoute,
+    submittedRoute?: LearningRoute,
   ) => {
+    const learningRoute = submittedRoute ?? resolveCurrentLearningRoute(word)
     if (!forceRefresh) {
       // Already running for this word (tab flip / revisit): show it, do not restart.
-      if (attachInflight('word', word, tag)) return
-      const cached = getCachedCombined(word, tag)
+      if (attachInflight('word', word, tag, learningRoute)) return
+      const cached = getCachedCombined(word, tag, learningRoute)
       if (cached) {
         setCombinedResult(word, cached, tag)
         return
       }
     }
 
-    const { id, controller } = startInflight('word', word, tag)
+    const { id, controller } = startInflight('word', word, tag, learningRoute)
     const { signal, dispose } = combineSignals(controller.signal, COMBINED_TIMEOUT_MS)
     const store = () => useResultStore.getState()
     const applySkeleton = (skeleton: MeaningsAnchor) => store().applyQuerySkeleton(id, skeleton)
@@ -512,15 +514,15 @@ export function useAiLookup() {
     const learningRoute = submittedRoute ?? resolveCurrentLearningRoute(phrase)
 
     if (!forceRefresh) {
-      if (attachInflight('phrase', phrase, tag)) return
-      const cached = getCachedCombinedPhrase(phrase, tag)
+      if (attachInflight('phrase', phrase, tag, learningRoute)) return
+      const cached = getCachedCombinedPhrase(phrase, tag, learningRoute)
       if (cached) {
         setCombinedPhraseResult(phrase, cached, tag)
         return
       }
     }
 
-    const { id, controller } = startInflight('phrase', phrase, tag)
+    const { id, controller } = startInflight('phrase', phrase, tag, learningRoute)
     const { signal, dispose } = combineSignals(controller.signal, COMBINED_TIMEOUT_MS)
     const store = () => useResultStore.getState()
     const applySkeleton = (skeleton: MeaningsAnchor) => store().applyQuerySkeleton(id, skeleton)

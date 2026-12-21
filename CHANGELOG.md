@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## 2026-12-20 / 21 — 历史记录保存并显示 IN / OUT；AI 结果按方向区分（未发布）
+
+### 用户可见
+1. **历史记录能看出当时是 IN 还是 OUT**：每次查询会把提交时的方向存进这条历史，历史列表每条旁边显示 IN / OUT 小标记。
+2. **点开历史，按钮自动切到当时的方向**，气泡、追问和重新请求 AI 也按当时的方向处理。此前用的是按钮当前的方向：当时的气泡可能不显示，追问会记进错误的画像方向。
+3. **看完历史再查别的词，按钮回到你自己选的方向**。看历史时手动切按钮不会改这条的标记，重新查一次才会更新；同一个词记最近一次的方向。
+4. **以前的旧记录没有方向**，不显示标记，点开时使用你自己选的方向。
+5. **修复：输入新词后直接点 AI Lookup / Pure Core 标签（不按回车），会沿用上一条查询的方向。** 现在按按钮显示的方向处理。
+6. **修复：关闭「历史记录」后，AI 查询仍会写入历史。** 现在关闭后不新增、也不修改任何历史条目。
+7. **修复：同一内容换方向再查，仍显示上一个方向的 AI 分析。** 现在每条 AI 结果都记着生成时的方向，方向不同就重新请求（例如同一句先 IN 后 OUT，第二次会按「你自己写的句子」分析并记入 OUT 画像）。同方向再查、Lookup ↔ Pure Core 切换仍直接用缓存。以前保存的缓存没有记录方向，照常使用，不会因此重新请求。
+
+### 工程与验证
+- `HistoryEntry.direction?`；`historyStore.add / upgrade` 增加可选 `direction`；`searchStore.historyReplay` 保存回放状态；新增 `utils/historyDirection.ts` 的 `resolveSubmitDirection`。设计、测试清单与变异结果见 `lexicon-docs/13-history-direction-tag.md`。
+- `App.upgradeHistory` 与 `useSearch.selectWord` 在调用时读取 `historyEnabled`。
+- `AiFullResult` / `PhraseResult.learningRoute?` 由 `withCheckedInsight` 写入；`resultStore.getCachedCombined / getCachedCombinedPhrase / getCachedAiFull` 增加可选 `route`，进行中的请求（draft）也记录方向，另一方向不能接回；`utils/combinedResult.ts` 新增 `madeForRoute / pairMadeForRoute`。历史条目「上次是普通搜索还是 ✨」的判断不看方向，只有复用结果时才看。
+- 两轮都先写测试：第一轮实现前 22 项因缺少功能失败，第二轮 17 项失败。最终 62 个测试文件 / 731 项通过；变异测试共 74 个，杀掉 73 个，余 1 个行为等价。`tsc -b`、Web 与扩展构建通过，ESLint 0 error。浏览器预览用模拟 AI 实测通过；未用真实 AI 服务，未在 Android / iOS / Tauri 实机测试。
+
 ## 2026-12-06 — 强制 AI 不再沿用屏幕上的词典释义 (v0.9.34)
 
 ### 用户可见

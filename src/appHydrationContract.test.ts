@@ -11,7 +11,8 @@ describe('slow-device search hydration contract', () => {
       appSource.indexOf('function handleRetry'),
     )
     expect(handler.indexOf('await ensureSearchStateHydrated()')).toBeGreaterThan(-1)
-    expect(handler.indexOf('await ensureSearchStateHydrated()')).toBeLessThan(handler.indexOf('await selectWord(word)'))
+    expect(handler.indexOf('await selectWord(word')).toBeGreaterThan(-1)
+    expect(handler.indexOf('await ensureSearchStateHydrated()')).toBeLessThan(handler.indexOf('await selectWord(word'))
   })
 
   it('derives loading and failure independently for Lookup and Core', () => {

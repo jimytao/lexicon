@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { WordResult, AiAnalysis, AiFullResult, PhraseResult, SuggestItem, Mnemonic, CognitiveMode, CombinedAiResult, CombinedPhraseResult, Scene } from '../types'
+import type { WordResult, AiAnalysis, AiFullResult, PhraseResult, SuggestItem, Mnemonic, CognitiveMode, CombinedAiResult, CombinedPhraseResult, Scene, LearningRoute } from '../types'
 import { normalizeQuery, cognitiveCacheKey } from '../utils/text'
-import { combinedCacheKey, reconstructFromLegacy, reconstructPhraseFromLegacy, type SearchTag } from '../utils/combinedResult'
+import { combinedCacheKey, madeForRoute, pairMadeForRoute, reconstructFromLegacy, reconstructPhraseFromLegacy, type SearchTag } from '../utils/combinedResult'
 import { aiFullToAnalysis } from '../utils/aiFullToAnalysis'
 
 export type AiStatus = 'idle' | 'loading' | 'success' | 'error'
@@ -49,6 +49,8 @@ interface CombinedDraft {
   tag: SearchTag
   kind: DraftKind
   query: string
+  /** Direction the request was started for; another direction must not attach to it. */
+  route?: LearningRoute
   lookup: AiFullResult | PhraseResult | null
   core: AiFullResult | PhraseResult | null
   skeleton: QuerySkeleton | null
@@ -123,11 +125,11 @@ interface ResultStore {
    * every later write for this request must carry. Supersedes (drops) any earlier
    * draft for the same query + tag.
    */
-  beginCombined: (query: string, tag: SearchTag, kind: DraftKind) => number
+  beginCombined: (query: string, tag: SearchTag, kind: DraftKind, route?: LearningRoute) => number
   /** True while a request for this query + tag is still filling its draft. */
   hasCombinedDraft: (query: string, tag?: SearchTag) => boolean
   /** Put an in-flight request back on screen (revisit). False when there is none. */
-  showCombinedDraft: (query: string, tag: SearchTag, kind: DraftKind) => boolean
+  showCombinedDraft: (query: string, tag: SearchTag, kind: DraftKind, route?: LearningRoute) => boolean
   /** Apply the stage-1 skeleton as an early preview. Never writes to any cache. */
   applyQuerySkeleton: (requestId: number, skeleton: QuerySkeleton) => void
   /** Commit one half of a split word request; caches only once both halves land. */
@@ -155,11 +157,12 @@ interface ResultStore {
   updateFullMnemonic: (word: string, m: Mnemonic, cognitive?: CognitiveMode) => void
   updatePhraseMnemonic: (key: string, m: Mnemonic, cognitive?: CognitiveMode) => void
   getCachedAi: (word: string) => AiAnalysis | null
-  getCachedAiFull: (word: string, cognitive?: CognitiveMode) => AiFullResult | null
+  /** With `route`, only an answer made for that direction (or one saved before directions were recorded). */
+  getCachedAiFull: (word: string, cognitive?: CognitiveMode, route?: LearningRoute) => AiFullResult | null
   getCachedPhrase: (key: string, cognitive?: CognitiveMode) => PhraseResult | null
   /** v0.9.0: get combined result from cache (with legacy fallback reconstruction) */
-  getCachedCombined: (word: string, tag?: SearchTag) => CombinedAiResult | null
-  getCachedCombinedPhrase: (phrase: string, tag?: SearchTag) => CombinedPhraseResult | null
+  getCachedCombined: (word: string, tag?: SearchTag, route?: LearningRoute) => CombinedAiResult | null
+  getCachedCombinedPhrase: (phrase: string, tag?: SearchTag, route?: LearningRoute) => CombinedPhraseResult | null
   clearCache: () => void
   clearCacheOnly: () => void
   evictCacheEntry: (key: string) => void
@@ -299,14 +302,14 @@ export const useResultStore = create<ResultStore>()(
         }
         set({ aiCache: cache, aiAnalysis, aiStatus: 'success' })
       },
-      beginCombined: (query, tag, kind) => {
+      beginCombined: (query, tag, kind, route) => {
         const key = combinedCacheKey(query, tag)
         const previous = latestByKey.get(key)
         if (previous !== undefined) forgetDraft(previous)
 
         const id = nextRequestId++
         drafts.set(id, {
-          id, key, tag, kind, query,
+          id, key, tag, kind, query, route,
           lookup: null,
           core: null,
           skeleton: null,
@@ -330,10 +333,10 @@ export const useResultStore = create<ResultStore>()(
 
       hasCombinedDraft: (query, tag = 'normal') => latestByKey.has(combinedCacheKey(query, tag)),
 
-      showCombinedDraft: (query, tag, kind) => {
+      showCombinedDraft: (query, tag, kind, route) => {
         const id = latestByKey.get(combinedCacheKey(query, tag))
         const d = id === undefined ? null : liveDraft(id)
-        if (!d || d.kind !== kind) return false
+        if (!d || d.kind !== kind || !madeForRoute({ learningRoute: d.route }, route)) return false
         activeId = d.id
         set(paintDraft(d, true))
         return true
@@ -662,10 +665,11 @@ export const useResultStore = create<ResultStore>()(
           aiHalfErrors: NO_HALF_ERRORS,
         })
       },
-      getCachedCombined: (word, tag = 'normal') => {
+      getCachedCombined: (word, tag = 'normal', route) => {
         const key = combinedCacheKey(word, tag)
         const cache = get().combinedCache
         if (cache[key]) {
+          if (!pairMadeForRoute(cache[key], route)) return null
           const updated = { ...cache }
           const original = updated[key]
           const val = { ...original, lookup: checkedCachedInsight(original.lookup), core: checkedCachedInsight(original.core) }
@@ -681,7 +685,7 @@ export const useResultStore = create<ResultStore>()(
           const n = normalizeQuery(word)
           const legacyLookup = get().aiFullCache[n] ? checkedCachedInsight(get().aiFullCache[n]) : null
           const legacyCore = get().aiFullCache[cognitiveCacheKey(n, 'core')] ? checkedCachedInsight(get().aiFullCache[cognitiveCacheKey(n, 'core')]) : null
-          if (legacyLookup || legacyCore) {
+          if ((legacyLookup || legacyCore) && pairMadeForRoute({ lookup: legacyLookup, core: legacyCore }, route)) {
             return reconstructFromLegacy(
               legacyLookup ?? legacyCore!,
               legacyCore
@@ -690,10 +694,11 @@ export const useResultStore = create<ResultStore>()(
         }
         return null
       },
-      getCachedCombinedPhrase: (phrase, tag = 'normal') => {
+      getCachedCombinedPhrase: (phrase, tag = 'normal', route) => {
         const key = combinedCacheKey(phrase, tag)
         const cache = get().combinedPhraseCache
         if (cache[key]) {
+          if (!pairMadeForRoute(cache[key], route)) return null
           const updated = { ...cache }
           const original = updated[key]
           const val = { ...original, lookup: checkedCachedInsight(original.lookup), core: checkedCachedInsight(original.core) }
@@ -706,7 +711,7 @@ export const useResultStore = create<ResultStore>()(
           const n = normalizeQuery(phrase)
           const legacyLookup = get().phraseCache[n] ? checkedCachedInsight(get().phraseCache[n]) : null
           const legacyCore = get().phraseCache[cognitiveCacheKey(n, 'core')] ? checkedCachedInsight(get().phraseCache[cognitiveCacheKey(n, 'core')]) : null
-          if (legacyLookup || legacyCore) {
+          if ((legacyLookup || legacyCore) && pairMadeForRoute({ lookup: legacyLookup, core: legacyCore }, route)) {
             return reconstructPhraseFromLegacy(
               legacyLookup ?? legacyCore!,
               legacyCore
@@ -737,10 +742,10 @@ export const useResultStore = create<ResultStore>()(
         }
         return null
       },
-      getCachedAiFull: (word, cognitive = 'lookup') => {
+      getCachedAiFull: (word, cognitive = 'lookup', route) => {
         const cacheKey = cognitiveCacheKey(word, cognitive)
         const cache = get().aiFullCache
-        if (cache[cacheKey]) {
+        if (cache[cacheKey] && madeForRoute(cache[cacheKey], route)) {
           const updated = { ...cache }
           const val = checkedCachedInsight(updated[cacheKey])
           delete updated[cacheKey]

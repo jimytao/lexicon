@@ -974,7 +974,7 @@ ${!isCore && isEnabled('examples') ? `- examples: 3-5 learner-friendly sentences
  * Replace the AI's raw `profileInsight` with the harness-checked bubble text (or
  * nothing). The lane is the submitted route, never something the AI reported.
  */
-function withCheckedInsight<T extends { profileInsight?: string; profileInsightDirection?: LearningDirection; profileInsightVersion?: number }>(
+function withCheckedInsight<T extends { profileInsight?: string; profileInsightDirection?: LearningDirection; profileInsightVersion?: number; learningRoute?: LearningRoute }>(
   parsed: T,
   ctx: InsightCheckContext,
 ): T {
@@ -982,6 +982,9 @@ function withCheckedInsight<T extends { profileInsight?: string; profileInsightD
   parsed.profileInsight = insight
   parsed.profileInsightDirection = insight && isLane(ctx.route) ? ctx.route : undefined
   parsed.profileInsightVersion = 4
+  // Every word / phrase / sentence answer leaves through here: record which direction it
+  // was made for, so a cache hit can refuse to answer the other one.
+  parsed.learningRoute = ctx.route
   return parsed
 }
 

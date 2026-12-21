@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { normalizeQuery } from '../utils/text'
 import type { Mode, QueryType, SuggestItem, Language, LearningDirection } from '../types'
 
 export function detectLanguage(input: string): Language {
@@ -70,25 +71,50 @@ interface SearchStore {
   queryType: QueryType
   suggestions: SuggestItem[]
   mode: Mode
+  /** What the IN / OUT button shows, and what the next lookup uses. */
   learningDirection: LearningDirection
+  /** Set while a history entry's own direction is shown; `returnTo` is the user's choice. */
+  historyReplay: { word: string; returnTo: LearningDirection } | null
   setQuery: (q: string) => void
   setQueryType: (t: QueryType) => void
   setMode: (m: Mode) => void
+  /** The user's own choice (button or settings). Ends any history replay. */
   setLearningDirection: (direction: LearningDirection) => void
+  /** Show the direction stored with a history entry; untagged entries use the user's choice. */
+  openHistoryDirection: (word: string, stored?: LearningDirection) => void
+  /** Give the button back to the user, unless `nextQuery` is still the opened entry. */
+  leaveHistoryDirection: (nextQuery: string) => void
   setSuggestions: (s: SuggestItem[]) => void
   clear: () => void
 }
 
-export const useSearchStore = create<SearchStore>((set) => ({
+export const useSearchStore = create<SearchStore>((set, get) => ({
   query: '',
   queryType: 'word',
   suggestions: [],
   mode: getInitialMode(),
   learningDirection: getInitialLearningDirection(),
-  setQuery: (query) => set({ query, queryType: detectQueryType(query) }),
+  historyReplay: null,
+  setQuery: (query) => {
+    get().leaveHistoryDirection(query)
+    set({ query, queryType: detectQueryType(query) })
+  },
   setQueryType: (queryType) => set({ queryType }),
   setMode: (mode) => set({ mode }),
-  setLearningDirection: (learningDirection) => set({ learningDirection }),
+  setLearningDirection: (learningDirection) => set({ learningDirection, historyReplay: null }),
+  openHistoryDirection: (word, stored) => set((s) => {
+    const returnTo = s.historyReplay?.returnTo ?? s.learningDirection
+    if (!stored) return { learningDirection: returnTo, historyReplay: null }
+    return { learningDirection: stored, historyReplay: { word: normalizeQuery(word), returnTo } }
+  }),
+  leaveHistoryDirection: (nextQuery) => {
+    const replay = get().historyReplay
+    if (!replay || replay.word === normalizeQuery(nextQuery)) return
+    set({ learningDirection: replay.returnTo, historyReplay: null })
+  },
   setSuggestions: (suggestions) => set({ suggestions }),
-  clear: () => set({ query: '', queryType: 'word', suggestions: [] }),
+  clear: () => {
+    get().leaveHistoryDirection('')
+    set({ query: '', queryType: 'word', suggestions: [] })
+  },
 }))

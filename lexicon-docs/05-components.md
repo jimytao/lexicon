@@ -46,6 +46,7 @@
 - `SearchBar` 左侧方向胶囊替代静态放大镜：只呈现当前 `IN ↓` 或 `OUT ↑`，输入为空、正在输入或已有结果时都可单击切换并把焦点还给 textarea；不会增加提交步骤。方向按钮按下时不主动夺走鼠标焦点，textarea 重新聚焦会取消尚未执行的 200ms blur 任务；延迟关闭前还会复核真实 DOM 焦点，因此连续切换方向时历史记录保持稳定。
 - `resolveLearningRoute(query, selectedDirection, dictionaryRoutingSettings)` 返回 `'in' | 'out' | 'irrelevant'`，并服从单词 / 短语 / 句子的英英覆盖：英文和当前有效词典辅助语言都使用手动方向，英英没有辅助语言；第三语言与非语言内容仍为 irrelevant。
 - `App.handleWordSelect` 在 hydration / DB 查询前捕获 `directionSnapshot`，并把解析出的 route 显式传给 `triggerCombinedLookup` / `triggerCombinedPhraseQuery`；提交后再切换胶囊只影响下一条查询。
+- **历史方向（2026-12-20）**：查询时把方向写入 `HistoryEntry.direction`；点开历史由 `resolveSubmitDirection(word, true)` 取当时方向并让按钮显示它，换成别的词后恢复用户自己的选择。`HistoryList` 用中性小字显示 IN / OUT。四条入口（普通搜索、历史、✨、标签切换）都经 `beginSearchRoute` 固定方向，勿直接读 `learningDirection`。详见 `13-history-direction-tag.md`。
 - `resolveLearnerLanguagePolicy(query, settings)` 从同一有效词典给出 `zh` / `vi` / `en` Profile 身份。`ProfileModal` 使用一个 `UserLanguageProfile`，但证据按 IN / OUT + learnerLanguage 隔离；手动归纳按钮显示真实 pending 数，0 条时显示最新并禁用。
 - `ProfileInsightChip` 需要 `direction`，并优先用 App 保存的 `learningRoute` 快照复核；兼容回退才用 `routeQuery`（原始查询，而非 AI 修正后的英文）重新解析。旧缓存没有方向元数据时保持隐藏。
 
@@ -82,11 +83,14 @@ interface SearchStore {
   queryType: QueryType       // 'word' | 'phrase' | 'sentence'，setQuery 时自动推断
   suggestions: SuggestItem[] // 补全列表
   mode: Mode                 // 'instant' | 'ai'
-  learningDirection: LearningDirection // 当前会话方向：'in' | 'out'
+  learningDirection: LearningDirection // 按钮显示的方向，也是下一次查询使用的方向：'in' | 'out'
+  historyReplay: { word; returnTo } | null // 正在显示某条历史的方向；returnTo 是用户自己的选择
   setQuery: (q: string) => void
   setQueryType: (t: QueryType) => void
   setMode: (m: Mode) => void
-  setLearningDirection: (d: LearningDirection) => void
+  setLearningDirection: (d: LearningDirection) => void // 用户选择，同时结束回放
+  openHistoryDirection: (word: string, stored?: LearningDirection) => void
+  leaveHistoryDirection: (nextQuery: string) => void // setQuery / clear 自动调用；同词不离开
   setSuggestions: (s: SuggestItem[]) => void
   clear: () => void
 }
@@ -115,6 +119,8 @@ interface ResultStore {
   aiCache: Map<string, AiAnalysis>
   aiFullCache: Map<string, AiFullResult>
   phraseCache: Map<string, PhraseResult>
+  // 2026-12-21：getCachedCombined / getCachedCombinedPhrase / getCachedAiFull 接受可选 route，
+  // 结果的 learningRoute 与之不同则返回 null（旧缓存无该字段照常命中）；beginCombined / showCombinedDraft 同样记录与比对
 
   setWordResult: (r: WordResult | null) => void  // 同时重置 aiFullResult/phraseResult
   setRelatedPhrases: (phrases: SuggestItem[]) => void
@@ -230,9 +236,17 @@ export async function syncNativeWindowTheme(appearance): Promise<void> // Tauri 
 // src/stores/historyStore.ts
 // 独立于 DBService，完全在 localStorage 持久化，最多保留 100 条
 
+interface HistoryEntry {
+  word: string
+  lookupAiMode: AiMode
+  coreAiMode: AiMode
+  direction?: LearningDirection  // 最近一次查询的 IN / OUT；旧记录没有，不猜测
+}
+
 interface HistoryStore {
-  words: string[]
-  add: (word: string) => void    // 置顶，去重
+  words: HistoryEntry[]
+  add: (word, aiMode?, cognitive?, direction?) => void   // 置顶，去重；省略 direction 则保留原方向
+  upgrade: (word, aiMode, cognitive?, direction?) => void // 不改已有条目的方向，仅新建时写入
   remove: (word: string) => void
   clear: () => void
 }

@@ -5,6 +5,7 @@
 - `askQuestion` 分别携带原始提交（OUT=`learner_original`，IN=`external_material`）与 AI 订正版 / 分析（`ai_generated`）。`learner_question` 标注追问，其引述不能证明自主写作能力。富语境开关不改变来源。
 - `profileInsight` 是 **可选学习联系**，可省略，无数量要求。原始返回对象 `{ kind: 'repeat'|'improved'|'related'|'extension', text, referenceId?, learnerSpan? }`：repeat/improved 需真实弱点 ID、OUT 英文原文和通过订正比对的片段；related 允许不同结构的有用类比，需同线同语言的真实弱点 / 探索 ID；extension 是无历史评价的简短扩展。AI 自选是否输出，自然语言解释保留。
 - 结果类型中 `profileInsight` 仍是经门禁后的字符串；`profileInsightDirection` 与 `profileInsightVersion=4` 由代码写入。旧缓存只隐藏未经新版校验的提示，保留分析。
+- `learningRoute`（2026-12-21）：`withCheckedInsight` 给每个单词 / 词组 / 句子结果写入生成时的 route（不是 AI 输出字段，不进 prompt schema）。缓存只对同一 route 复用，见 `13-history-direction-tag.md` 第二部分。
 - 诊断本轮所有方向必须各自完整返回三个数组（weaknessPatterns / recentExplorationFocus / recommendations），结构或方向缺失即整批拒绝。提高置信度需 `improvementQuote` + `improvementEventId`，只接受对应 OUT sentence/production 中未被 AI 改动的片段；Chat 引文不算。mastered 还需代码累计两条不同原文，单句写对只支持进步。
 - 程序核验来源、方向、记录与引用；语法自然性及学习价值仍由 AI 判断。完整基线 / 限制 / 验收见 `12-learner-evidence-audit.md`。
 

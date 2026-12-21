@@ -5,7 +5,7 @@ import { useSettingsStore } from './stores/settingsStore'
 import { useHistoryStore } from './stores/historyStore'
 import { useSearch } from './hooks/useSearch'
 import { useAiLookup } from './hooks/useAiLookup'
-import type { LearningRoute, Mode, WordResult, SuggestItem } from './types'
+import type { LearningDirection, LearningRoute, Mode, WordResult, SuggestItem } from './types'
 import { SearchBar } from './components/SearchBar'
 import { SegmentedControl } from './components/SearchBar/SegmentedControl'
 import { ResultView } from './components/ResultView'
@@ -22,6 +22,7 @@ import {
 } from './utils/text'
 import { planDictHitNormalSearch } from './utils/searchPath'
 import { decideHistoryClickRoute } from './utils/historyDecisionTree'
+import { resolveSubmitDirection } from './utils/historyDirection'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { DictionaryStatus } from './components/DictionaryStatus'
 import { useDictionaryStore } from './stores/dictionaryStore'
@@ -99,6 +100,8 @@ export function App() {
   const lastProfileQueryRef = useRef<string>('')
   const activeLearningRouteRef = useRef<LearningRoute>('irrelevant')
   const [activeLearningRoute, setActiveLearningRoute] = useState<LearningRoute>('irrelevant')
+  /** The query the route above belongs to, with the direction it was submitted in. */
+  const activeSearchRef = useRef<{ word: string; direction: LearningDirection } | null>(null)
   const lastScrollTopRef = useRef(0)
   const { mode, query, setMode } = useSearchStore()
   const {
@@ -122,8 +125,19 @@ export function App() {
 
   /** History upgrade always tags the current Lookup / Core track. */
   function upgradeHistory(word: string, aiMode: AiMode, cognitive?: CognitiveMode) {
+    // Switched off means nothing is written: no new entries, no changes to old ones.
+    if (!useSettingsStore.getState().historyEnabled) return
     const track = cognitive ?? cognitiveFromSearchMode(useSearchStore.getState().mode)
-    upgradeHistoryRaw(word, aiMode, track)
+    upgradeHistoryRaw(word, aiMode, track, activeSearchRef.current?.direction)
+  }
+
+  /** Fix the direction of one lookup for everything that follows it (AI, chat, insight, history). */
+  function beginSearchRoute(word: string, direction: LearningDirection): LearningRoute {
+    const learningRoute = resolveCurrentLearningRoute(word, direction)
+    activeSearchRef.current = { word: normalizeQuery(word), direction }
+    activeLearningRouteRef.current = learningRoute
+    setActiveLearningRoute(learningRoute)
+    return learningRoute
   }
 
   // Appearance: class-based `.dark` + optional Tauri window theme; system listens to matchMedia.
@@ -328,7 +342,7 @@ export function App() {
     if ((next === 'ai' || next === 'core') && searchSource === 'local' && currentWord) {
       // Dictionary page → Lookup/Core is the dictionary-assisted lane, not force-AI.
       rememberSearchLane(currentWord.word, 'normal')
-      const cached = store.getCachedCombined(currentWord.word, 'normal')
+      const cached = store.getCachedCombined(currentWord.word, 'normal', activeLearningRouteRef.current)
       if (cached) {
         store.setCombinedResult(currentWord.word, cached, 'normal')
         upgradeHistory(currentWord.word, 'full')
@@ -343,12 +357,17 @@ export function App() {
     // Stay on the lane this query already started (force-AI stays bypass, so the
     // lexicon entry still on screen is not copied into a new request).
     if ((next === 'ai' || next === 'core') && target) {
+      // Text typed but never submitted starts here: it takes the button's direction,
+      // not the one left over from the previous query.
+      if (activeSearchRef.current?.word !== normalizeQuery(target)) {
+        beginSearchRoute(target, resolveSubmitDirection(target))
+      }
       const tag = searchLaneTag(target)
       rememberSearchLane(target, tag)
       const qt = detectQueryType(target)
       if (qt === 'phrase' || qt === 'sentence') {
         setSearchSource('phrase')
-        const cached = store.getCachedCombinedPhrase(target, tag)
+        const cached = store.getCachedCombinedPhrase(target, tag, activeLearningRouteRef.current)
         if (cached) {
           store.setCombinedPhraseResult(target, cached, tag)
         } else {
@@ -357,7 +376,7 @@ export function App() {
         upgradeHistory(target, 'phrase')
       } else {
         setSearchSource('ai-full')
-        const cached = store.getCachedCombined(target, tag)
+        const cached = store.getCachedCombined(target, tag, activeLearningRouteRef.current)
         if (cached) {
           store.setCombinedResult(target, cached, tag)
         } else {
@@ -413,11 +432,9 @@ export function App() {
   }
 
   async function handleWordSelect(word: string, fromHistory = false) {
-    const directionSnapshot = useSearchStore.getState().learningDirection
+    const directionSnapshot = resolveSubmitDirection(word, fromHistory)
     await ensureSearchStateHydrated()
-    const learningRoute = resolveCurrentLearningRoute(word, directionSnapshot)
-    activeLearningRouteRef.current = learningRoute
-    setActiveLearningRoute(learningRoute)
+    const learningRoute = beginSearchRoute(word, directionSnapshot)
     resetModeScrollPositions()
     scrollToTop()
     localWordSnapshotRef.current = null
@@ -429,7 +446,7 @@ export function App() {
     }
     lastProfileQueryRef.current = word
 
-    const { result, queryType } = await selectWord(word)
+    const { result, queryType } = await selectWord(word, fromHistory ? undefined : directionSnapshot)
 
     // Record a lookup event only for genuine word/phrase-as-word lookups,
     // NOT for phrase/sentence queries (those emit richer sentence-correction events)
@@ -448,15 +465,15 @@ export function App() {
 
       if (fromHistory) {
         const store = useResultStore.getState()
-        const hasNormal = Boolean(store.getCachedCombined(word, 'normal'))
-        const hasBypass = Boolean(store.getCachedCombined(word, 'bypass'))
+        const hasNormal = Boolean(store.getCachedCombined(word, 'normal', learningRoute))
+        const hasBypass = Boolean(store.getCachedCombined(word, 'bypass', learningRoute))
         const route = decideHistoryClickRoute({ hasNormalCache: hasNormal, hasBypassCache: hasBypass })
 
         useSearchStore.getState().setMode(route.mode)
         setSearchSource(route.searchSource)
         rememberSearchLane(word, route.activeTag ?? 'normal')
         if (route.activeTag) {
-          const cached = store.getCachedCombined(word, route.activeTag)
+          const cached = store.getCachedCombined(word, route.activeTag, learningRoute)
           if (cached) {
             store.setCombinedResult(word, cached, route.activeTag)
             upgradeHistory(word, 'full')
@@ -470,7 +487,7 @@ export function App() {
         if (plan.kind === 'l1-then-combined') {
           setSearchSource('local')
           rememberSearchLane(word, 'normal')
-          const cachedCombined = store.getCachedCombined(word, 'normal')
+          const cachedCombined = store.getCachedCombined(word, 'normal', learningRoute)
           if (cachedCombined) {
             store.setCombinedResult(word, cachedCombined, 'normal')
             upgradeHistory(word, 'full')
@@ -483,9 +500,9 @@ export function App() {
           // for this word, so a later Try Again does not stay on bypass by accident.
           rememberSearchLane(word, 'normal')
           const cognitive = cognitiveFromSearchMode(currentMode)
-          const cachedFull = store.getCachedAiFull(word, cognitive)
+          const cachedFull = store.getCachedAiFull(word, cognitive, learningRoute)
           const cachedAi = store.getCachedAi(result.word)
-          const cachedCombined = store.getCachedCombined(word, 'normal')
+          const cachedCombined = store.getCachedCombined(word, 'normal', learningRoute)
 
           if (cachedCombined) {
             // Stay Instant visually
@@ -506,6 +523,8 @@ export function App() {
 
       if (fromHistory) {
         const store = useResultStore.getState()
+        // Which lane (normal / ✨) this entry used does not depend on direction; reusing
+        // its answer does, and is checked when the cache is read below.
         const hasNormal = Boolean(store.getCachedCombined(word, 'normal')) || Boolean(store.getCachedCombinedPhrase(word, 'normal'))
         const hasBypass = Boolean(store.getCachedCombined(word, 'bypass')) || Boolean(store.getCachedCombinedPhrase(word, 'bypass'))
         const route = decideHistoryClickRoute({ hasNormalCache: hasNormal, hasBypassCache: hasBypass })
@@ -518,14 +537,14 @@ export function App() {
         rememberSearchLane(word, activeTag)
 
         if (isPhraseOrSentence) {
-          const cachedPhrase = store.getCachedCombinedPhrase(word, activeTag)
+          const cachedPhrase = store.getCachedCombinedPhrase(word, activeTag, learningRoute)
           if (cachedPhrase) {
             store.setCombinedPhraseResult(word, cachedPhrase, activeTag)
           } else {
             triggerCombinedPhraseQuery(word, false, activeTag, learningRoute)
           }
         } else {
-          const cachedFull = store.getCachedCombined(word, activeTag)
+          const cachedFull = store.getCachedCombined(word, activeTag, learningRoute)
           if (cachedFull) {
             store.setCombinedResult(word, cachedFull, activeTag)
           } else {
@@ -541,7 +560,7 @@ export function App() {
         if (queryType === 'phrase' || queryType === 'sentence') {
           setSearchSource('phrase')
           rememberSearchLane(word, 'normal')
-          const cachedPhrase = useResultStore.getState().getCachedCombinedPhrase(word, 'normal')
+          const cachedPhrase = useResultStore.getState().getCachedCombinedPhrase(word, 'normal', learningRoute)
           if (cachedPhrase) {
             useResultStore.getState().setCombinedPhraseResult(word, cachedPhrase, 'normal')
           } else {
@@ -551,7 +570,7 @@ export function App() {
         } else {
           setSearchSource('ai-full')
           rememberSearchLane(word, 'normal')
-          const cachedFull = useResultStore.getState().getCachedCombined(word, 'normal')
+          const cachedFull = useResultStore.getState().getCachedCombined(word, 'normal', learningRoute)
           if (cachedFull) {
             useResultStore.getState().setCombinedResult(word, cachedFull, 'normal')
           } else {
@@ -582,10 +601,8 @@ export function App() {
   async function handleForceAi(word: string) {
     const nw = normalizeQuery(word)
     if (!nw) return
-    const directionSnapshot = useSearchStore.getState().learningDirection
-    const learningRoute = resolveCurrentLearningRoute(word, directionSnapshot)
-    activeLearningRouteRef.current = learningRoute
-    setActiveLearningRoute(learningRoute)
+    const directionSnapshot = resolveSubmitDirection(word)
+    const learningRoute = beginSearchRoute(word, directionSnapshot)
     resetModeScrollPositions()
     scrollToTop()
     // Save local snapshot if we currently have a local result for this word
@@ -607,7 +624,7 @@ export function App() {
     else setSearchSource('ai-full')
     // triggerForceAi records the bypass lane and does not read the lexicon entry.
     triggerForceAi(word, learningRoute)
-    if (useSettingsStore.getState().historyEnabled) addHistory(word, phraseLike ? 'phrase' : 'full', 'lookup')
+    if (useSettingsStore.getState().historyEnabled) addHistory(word, phraseLike ? 'phrase' : 'full', 'lookup', directionSnapshot)
   }
 
   // Virtual keyboard occlusion fix (iOS/Android 8-16)

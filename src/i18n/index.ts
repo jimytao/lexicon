@@ -274,6 +274,8 @@ export const translations: Record<AppLanguage, Record<string, string>> = {
     // History
     'history.aiCached': 'AI 结果已缓存',
     'history.tracks': '搜索轨标记',
+    'history.directionIn': '查询时为 IN（吸收理解）',
+    'history.directionOut': '查询时为 OUT（主动表达）',
     'history.lookupCached': 'AI Lookup 已缓存 / 使用过',
     'history.coreCached': 'Pure Core 已缓存 / 使用过',
     'repair.fillMissing': '补全缺失释义',
@@ -777,6 +779,8 @@ export const translations: Record<AppLanguage, Record<string, string>> = {
     // History
     'history.aiCached': 'AI result cached',
     'history.tracks': 'Search track badges',
+    'history.directionIn': 'Looked up as IN (receptive)',
+    'history.directionOut': 'Looked up as OUT (expression)',
     'history.lookupCached': 'AI Lookup cached / used',
     'history.coreCached': 'Pure Core cached / used',
     'repair.fillMissing': 'Fill missing meanings',

@@ -5,11 +5,11 @@ import { useSettingsStore } from '../stores/settingsStore'
 import { useHistoryStore } from '../stores/historyStore'
 import { db } from '../services/db'
 import { normalizeQuery } from '../utils/text'
+import type { LearningDirection } from '../types'
 
 export function useSearch() {
   const { query, setQuery, setSuggestions, mode, setMode } = useSearchStore()
   const { setWordResult, setRelatedPhrases } = useResultStore()
-  const { historyEnabled } = useSettingsStore()
   const { add: addToHistory } = useHistoryStore()
   const skipNextSuggestRef = useRef<string | null>(null)
   const suggestRequestIdRef = useRef(0)
@@ -37,13 +37,15 @@ export function useSearch() {
     return () => clearTimeout(timer)
   }, [query, setSuggestions])
 
-  const selectWord = useCallback(async (word: string) => {
+  /** `direction` tags the history entry; omit it when reopening one, so its tag is kept. */
+  const selectWord = useCallback(async (word: string, direction?: LearningDirection) => {
     skipNextSuggestRef.current = normalizeQuery(word)
     const queryType = detectQueryType(word)
 
     // Optimistic history write: make latest searched word visible immediately,
     // then branch-specific writes can upgrade aiMode when needed.
-    if (historyEnabled) addToHistory(word, null)
+    // Read at call time, like App does: a value captured at render can be out of date.
+    if (useSettingsStore.getState().historyEnabled) addToHistory(word, null, 'lookup', direction)
 
     if (queryType === 'sentence') {
       // Sentence → always AI phrase query, no db lookup
@@ -98,7 +100,7 @@ export function useSearch() {
     setSuggestions([])
     setQuery(word)
     return { result: null, mode: 'ai' as const, queryType }
-  }, [mode, historyEnabled, addToHistory, setWordResult, setRelatedPhrases, setSuggestions, setQuery, setMode])
+  }, [mode, addToHistory, setWordResult, setRelatedPhrases, setSuggestions, setQuery, setMode])
 
   return { query, setQuery, selectWord }
 }
