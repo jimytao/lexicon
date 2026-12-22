@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 2026-12-22 — 设置页不再出现两条滚动条；安卓正式版关闭网页调试 (v0.9.36)
+
+### 用户可见
+1. **修复：安卓设置页右侧同时出现两条滚动条**（一条灰色长条从上到下，一条是真正能滑动的）。现在只有一条。
+2. **设置页的底部导航栏与查词页一致**：往下滑自动收起，往上滑再出现；每次重新进入设置页从顶部开始。
+3. **安全：安卓正式版关闭网页调试（WebView debugging）**。此前正式版一直开着，手机解锁并开启 USB 调试时，连接的电脑可以查看 App 内的页面和存储数据。日常使用不受影响。
+4. **修复：浏览器扩展 ZIP 的内部路径改用标准写法**，避免在 macOS / Linux 解压后目录错乱、无法加载。
+
+### 工程与验证
+- `SettingsView` 根节点去掉 `max-h-screen overflow-y-auto`。`App.tsx` 外层容器已负责滚动并带 `pb-safe`，底部安全区不为 0 时外层会多出这一段高度，于是内外两层各画一条滚动条。新增 `settingsScrollContract.test.ts` 防止复发，约定写入 `lexicon-docs/05-components.md`。
+- `MainActivity` 删除 2026-04-22 排查键盘问题时加入的 `WebView.setWebContentsDebuggingEnabled(true)`，改由 Capacitor 按是否调试包决定（debug 包仍可调试）。
+- 扩展打包 `scripts/pack-extension.mjs` 在 Windows 上改用系统自带 `tar`：Windows PowerShell 5.1 的 `Compress-Archive` 会把反斜杠写进 ZIP 内的文件名，macOS / Linux 解压后可能没有子目录，扩展无法加载。
+- 背景：v0.9.35 的 APK 安装时被 Google Play Protect 提示不安全，原因未确定。v0.9.34 → v0.9.35 安卓工程只改了版本号；本版不声称能消除该提示。
+- 68 个测试文件 / 799 项通过，`tsc -b` 通过。手机尺寸浏览器预览中模拟 24px 底部安全区，修复前有两个滚动容器，修复后只有一个。未在 Android / iOS 实机测试。
+
 ## 2026-12-21 — 历史记录保存并显示 IN / OUT；AI 结果按方向区分；AI 漏字段不再让结果页崩溃；多个词性分开显示 (v0.9.35)
 
 ### 用户可见
