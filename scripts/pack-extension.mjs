@@ -1,4 +1,4 @@
-import { readFile, rm } from 'node:fs/promises'
+import { readFile, readdir, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
@@ -7,20 +7,13 @@ const outputPath = resolve('lexicon-extension-' + pkg.version + '.zip')
 await rm(outputPath, { force: true })
 
 const distPath = resolve('dist-ext')
-const psExe = spawnSync('where.exe', ['pwsh.exe']).status === 0 ? 'pwsh.exe' : 'powershell.exe'
+// Windows: bsdtar, not Compress-Archive. Windows PowerShell 5.1 writes backslashes into the
+// entry names, which macOS / Linux unpack as flat files instead of folders.
 const result = process.platform === 'win32'
   ? spawnSync(
-      psExe,
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        "Compress-Archive -Path (Join-Path $env:LEXICON_DIST_PATH '*') -DestinationPath $env:LEXICON_OUTPUT_PATH -CompressionLevel Optimal",
-      ],
-      {
-        stdio: 'inherit',
-        env: { ...process.env, LEXICON_DIST_PATH: distPath, LEXICON_OUTPUT_PATH: outputPath },
-      },
+      resolve(process.env.SystemRoot ?? 'C:/Windows', 'System32/tar.exe'),
+      ['--format', 'zip', '-cf', outputPath, ...(await readdir(distPath))],
+      { cwd: distPath, stdio: 'inherit' },
     )
   : spawnSync('zip', ['-q', '-r', outputPath, '.'], {
       cwd: distPath,
