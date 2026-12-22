@@ -55,7 +55,6 @@ public class MainActivity extends BridgeActivity {
         new Handler(Looper.getMainLooper()).postDelayed(MainActivity::releaseSplash, SPLASH_TIMEOUT_MS);
 
         super.onCreate(savedInstanceState);
-        WebView.setWebContentsDebuggingEnabled(true);
 
         int chrome = LexiconApplication.resolveBootChromeColor(this);
         boolean isDark = (chrome == 0xFF050505);
