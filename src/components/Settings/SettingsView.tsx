@@ -400,7 +400,7 @@ export function SettingsView() {
   const g5 = t('settings.group.about')
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 pb-nav-safe max-h-screen overflow-y-auto">
+    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 pb-nav-safe">
       {/* Header */}
       <div className="px-6 pt-safe pb-4">
         <h2 className="text-2xl font-bold tracking-tight text-foreground">{t('nav.settings')}</h2>

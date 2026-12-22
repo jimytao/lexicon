@@ -60,7 +60,7 @@
 
 - `ImageTranslateView` 的图片仍使用 `sticky top-safe`；图片与当前译文列表位于同一个非 sticky `readingSection` 中，保证 sticky 的有效范围覆盖整份当前译文。
 - 用户通过缩略图或左右按钮切图时，滚动目标是 `readingSection` 的自然文档位置减去 sticky safe-area top，而不是第一条译文本身。此时顶部语言/操作区已滑出，第一条译文仍完整排在图片下面。
-- 外层实际滚动容器是 `App.tsx` 的 `h-screen overflow-y-auto` 容器，禁止改用 `window.scrollTo()`。
+- 外层实际滚动容器是 `App.tsx` 的 `h-screen overflow-y-auto` 容器，禁止改用 `window.scrollTo()`。设置页等各 Tab 根节点也不得再加 `max-h-screen overflow-y-auto`：外层有 `pb-safe`，底部安全区不为 0 时会同时出现两条滚动条。
 - `ImageViewer` 在 compact 列表模式且未放大时使用 `touch-action: pan-y`；放大后改为 `none`，避免图片查看手势与页面滚动互相抢占。
 
 ### 查词模式滚动位置
