@@ -7,16 +7,24 @@
 
 ---
 
+## 🎬 两分半看懂怎么用
+
+以 `resilient` 为例走一遍完整流程：切换界面语言与词典 → 离线查词 → AI 场景讲解与配图 → 词根与助记 → 练习批改 → AI 问答。视频无声，有中文字幕；等待 AI 的时间已剪掉。
+
+https://github.com/user-attachments/assets/b8137b13-94f2-464b-9985-e2149aa51335
+
+---
+
 ## 🖼️ 真实软件界面展示 (Real Application Screenshots)
 
 | 极速 AI 查词与记忆锚点 (AI Lookup) | 漫画与截图 OCR 对照翻译 (Comic Translation) |
 | :---: | :---: |
 | ![AI Lookup Result](./docs/images/02_lookup_result.png) | ![Comic Translation](./docs/images/03_comic_translate.png) |
-| *以 `dart` 为例：显示音标、CORE IMAGE 感觉锚点与深层释义* | *导入日漫/英漫，自动 OCR 提取文字并在下方生成双语对照* |
+| *以 `dart` 为例：词典释义之下，AI 补充真实场景讲解* | *导入日漫/英漫，自动 OCR 提取文字并在下方生成双语对照* |
 
 | 简洁主界面与三大查词模式 (Home Screen) | 自由 AI 服务商与联网配置 (Settings) |
 | :---: | :---: |
-| ![Home Screen](./docs/images/01_home_screen.png) | ![Settings Panel](./docs/images/05_settings.png) |
+| ![Home Screen](./docs/images/01_home_screen_zh.png) | ![Settings Panel](./docs/images/05_settings_zh.png) |
 | *极简玻璃拟态 UI，支持 Instant / AI Lookup / Pure Core 模式* | *配置 Gemini (Flash Lite)、DeepSeek、OpenAI、Ollama 与 Tavily / Brave 联网搜索* |
 
 ---

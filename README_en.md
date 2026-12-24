@@ -7,12 +7,20 @@
 
 ---
 
+## 🎬 See It in Action (2.5 min)
+
+A full walkthrough with the word `resilient`: choose the interface language and dictionary → offline lookup → AI scene explanation and picture → word roots and mnemonics → exercises with AI feedback → AI chat. No sound, English captions; waiting time for the AI is cut.
+
+https://github.com/user-attachments/assets/16200b0c-8cc5-4685-a53b-ac33e8d3e670
+
+---
+
 ## 🖼️ Real Application Screenshots
 
 | AI Lookup & Memory Anchor (AI Lookup) | Comic & Manga OCR Translation (Comic Translation) |
 | :---: | :---: |
-| ![AI Lookup Result](./docs/images/02_lookup_result.png) | ![Comic Translation](./docs/images/03_comic_translate.png) |
-| *Example query `dart`: Phonetics, CORE IMAGE memory anchor & deep definitions* | *Import manga/comics; auto OCR extracts text and generates bilingual cards* |
+| ![AI Lookup Result](./docs/images/02_lookup_result_en.png) | ![Comic Translation](./docs/images/03_comic_translate_en.png) |
+| *Example query `dart`: AI adds a real-life scene under each dictionary definition* | *Import manga/comics; OCR extracts the text and lists each line with its translation (Japanese → English shown)* |
 
 | Clean Home Interface & 3 Modes (Home Screen) | Flexible AI Provider & Web Search (Settings) |
 | :---: | :---: |
