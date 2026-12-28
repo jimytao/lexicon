@@ -55,9 +55,9 @@ There are many vocabulary flashcard apps (such as Anki, RemNote, etc.) focused o
 - **Optional learning connections**: AI may briefly revisit a real earlier mistake or improvement, compare related constructions, or add a useful extension. It omits the tip when nothing adds value; there is no quota. External reading and AI corrections are not treated as your own writing.
 
 ### 2. Multi-Dictionary Local Engines & Smart Routing
-- **Authoritative Offline Engines**: Oxford 9th Edition Bilingual (~52k entries) + 10th Edition Monolingual (~84k entries) + SPDict English-Vietnamese dictionary (~83k entries with 200k reverse index entries).
+- **Authoritative Offline Engines**: Oxford 9th Edition Bilingual (~52k entries) + 10th Edition Monolingual (~84k entries) + SPDict English-Vietnamese dictionary (~83k entries).
 - **Main Dictionary & Monolingual Hot-Toggle**: Choose English-Chinese, English-Vietnamese, or English-English as the main dictionary, or pick Other language and type your own (e.g. `日本語` or `Japanese`) to have AI explain everything in it without a local dictionary; per-type monolingual switches temporarily override it with English-English, and the dictionary, AI response language, and Profile identity switch together.
-- **Reverse Routing for Chinese & Vietnamese**: Type Chinese or Vietnamese to instantly reverse-match authentic English counterparts with native speaker mindset analysis.
+- **Reverse Routing for Chinese & Vietnamese**: Type Chinese or Vietnamese to find the English word, everyday words first. Several candidates appear with their matching meanings as you type, and when the dictionary has no exact match the AI takes over, with native speaker mindset analysis.
 
 - **Dictionary labels**: English-Chinese and English-English show supplied countability and transitivity labels; English-Vietnamese preserves its supplied grammar/domain labels without inventing missing countability information.
 
@@ -91,9 +91,9 @@ The Lexicon extension reuses the complete App experience: Dict / Image / Setting
 
 ### Download & First Installation
 
-1. Download the package for your system (it ships in the same [Releases v0.9.36](https://github.com/jimytao/lexicon/releases/tag/v0.9.36) as the desktop, Android and iOS builds):
-   - Windows / Linux: **[lexicon-extension-0.9.36.zip](https://github.com/jimytao/lexicon/releases/download/v0.9.36/lexicon-extension-0.9.36.zip)**
-   - macOS: **[lexicon-extension-0.9.36-macos.zip](https://github.com/jimytao/lexicon/releases/download/v0.9.36/lexicon-extension-0.9.36-macos.zip)**
+1. Download the package for your system (it ships in the same [Releases v0.9.37](https://github.com/jimytao/lexicon/releases/tag/v0.9.37) as the desktop, Android and iOS builds):
+   - Windows / Linux: **[lexicon-extension-0.9.37.zip](https://github.com/jimytao/lexicon/releases/download/v0.9.37/lexicon-extension-0.9.37.zip)**
+   - macOS: **[lexicon-extension-0.9.37-macos.zip](https://github.com/jimytao/lexicon/releases/download/v0.9.37/lexicon-extension-0.9.37-macos.zip)**
    - Both packages have the same features; do not download Source code or any `.db` files.
 2. **Extract the ZIP completely** into a permanent folder, such as `Documents/Lexicon Extension`. Do not run directly inside the archive, and do not move or delete this folder after installation.
 3. Open your browser's extension management page:
@@ -139,11 +139,11 @@ Locally saved settings, search history, AI cache, and downloaded dictionaries re
 > Both **Windows** and **Android** native builds feature **seamless in-app automatic update checks**. When a new release is available, Lexicon will automatically prompt you with update notes or allow a one-click update directly in Settings, eliminating the need to manually re-download installer files.
 
 ### Windows
-- **[Lexicon_0.9.36_x64-setup.exe](https://github.com/jimytao/lexicon/releases/download/v0.9.36/Lexicon_0.9.36_x64-setup.exe)** (recommended, supports in-app auto updates)
-- **[Lexicon_0.9.36_x64_en-US.msi](https://github.com/jimytao/lexicon/releases/download/v0.9.36/Lexicon_0.9.36_x64_en-US.msi)** (MSI Package)
+- **[Lexicon_0.9.37_x64-setup.exe](https://github.com/jimytao/lexicon/releases/download/v0.9.37/Lexicon_0.9.37_x64-setup.exe)** (recommended, supports in-app auto updates)
+- **[Lexicon_0.9.37_x64_en-US.msi](https://github.com/jimytao/lexicon/releases/download/v0.9.37/Lexicon_0.9.37_x64_en-US.msi)** (MSI Package)
 
-### macOS Desktop (v0.9.36)
-- **[Lexicon_0.9.36_universal.dmg](https://github.com/jimytao/lexicon/releases/download/v0.9.36/Lexicon_0.9.36_universal.dmg)** (Universal binary supporting Apple Silicon M1-M4 & Intel Macs)
+### macOS Desktop (v0.9.37)
+- **[Lexicon_0.9.37_universal.dmg](https://github.com/jimytao/lexicon/releases/download/v0.9.37/Lexicon_0.9.37_universal.dmg)** (Universal binary supporting Apple Silicon M1-M4 & Intel Macs)
 
 > **⚠️ macOS First-Launch Guide ("Unidentified Developer" / "App Damaged" Bypass):**  
 > As an open-source build without a paid Apple Developer ID certificate, macOS Gatekeeper blocks opening by default. Use any of the 3 simple methods below:
@@ -154,9 +154,9 @@ Locally saved settings, search history, AI cache, and downloaded dictionaries re
 >    sudo xattr -rd com.apple.quarantine /Applications/Lexicon.app
 >    ```
 
-### Android (v0.9.36)
-- **[Lexicon_0.9.36_universal_signed.apk](https://github.com/jimytao/lexicon/releases/download/v0.9.36/Lexicon_0.9.36_universal_signed.apk)** (recommended, supports in-app auto update checks)
-- For ABI splits, see [Releases v0.9.36](https://github.com/jimytao/lexicon/releases/tag/v0.9.36).
+### Android (v0.9.37)
+- **[Lexicon_0.9.37_universal_signed.apk](https://github.com/jimytao/lexicon/releases/download/v0.9.37/Lexicon_0.9.37_universal_signed.apk)** (recommended, supports in-app auto update checks)
+- For ABI splits, see [Releases v0.9.37](https://github.com/jimytao/lexicon/releases/tag/v0.9.37).
 
 ### iOS (Sideload)
 1. Install **[Sideloadly](https://sideloadly.io/)** (official iTunes + iCloud setup).

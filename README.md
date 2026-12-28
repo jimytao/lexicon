@@ -55,10 +55,10 @@ https://github.com/user-attachments/assets/b8137b13-94f2-464b-9985-e2149aa51335
 - **可选学习联想**：AI 可按需用一句话回顾真实旧错或进步、对比相似结构与不同逻辑，或作简短延伸；没有有用联系时不显示，不为凑数生成。外部阅读材料与 AI 订正版不会被当作你自己的写作表现。
 
 ### 2. 离线多地道词库与智能路由
-- **权威本地词库**：牛津高阶第 9 版中英双解（约 5.2 万条）+ 第 10 版纯英英（约 8.4 万条）+ SPDict 英语—越南语词典（约 8.3 万词条与 20 万条反向索引）。
+- **权威本地词库**：牛津高阶第 9 版中英双解（约 5.2 万条）+ 第 10 版纯英英（约 8.4 万条）+ SPDict 英语—越南语词典（约 8.3 万词条）。
 - **主词典与单语热切换**：随时在英汉、英越与英英主词典之间切换；母语没有内置词典时选「其他语言」并填写母语（如 `日本語` 或 `Japanese`），由 AI 用该语言解释；也可按单词、短语或句子临时覆盖为纯英英模式。词典、AI 回答语言与 Profile 学习者身份同步切换。
 - **词典标签**：英汉、英英按原词典显示可数／不可数、及物／不及物等标签；英越保留其提供的语法与领域标签，不猜测原词典没有标注的可数性。
-- **中文与越南语反向路由**：输入中文或越南语时自动反查匹配最佳地道英文对应词，并以母语者心智解析用法。
+- **中文与越南语反向路由**：输入中文或越南语时自动反查英文对应词，常用词优先；边输入边列出多个候选词和匹配到的释义，词典里没有正好对应的词时交给 AI，并以母语者心智解析用法。
 
 ### 3. 认知语言学介词空间意象
 - 覆盖核心隐喻性介词（如 `up` / `out` / `off` / `through` 等）的认知拆解。
@@ -89,9 +89,9 @@ Lexicon 浏览器扩展完整复用 App 的 Dict / Image / Settings 界面与 In
 
 ### 下载与首次安装
 
-1. 下载对应系统的扩展包（与桌面端、Android、iOS 安装包同在 [Releases v0.9.36](https://github.com/jimytao/lexicon/releases/tag/v0.9.36) 下）：
-   - Windows / Linux：**[lexicon-extension-0.9.36.zip](https://github.com/jimytao/lexicon/releases/download/v0.9.36/lexicon-extension-0.9.36.zip)**
-   - macOS：**[lexicon-extension-0.9.36-macos.zip](https://github.com/jimytao/lexicon/releases/download/v0.9.36/lexicon-extension-0.9.36-macos.zip)**
+1. 下载对应系统的扩展包（与桌面端、Android、iOS 安装包同在 [Releases v0.9.37](https://github.com/jimytao/lexicon/releases/tag/v0.9.37) 下）：
+   - Windows / Linux：**[lexicon-extension-0.9.37.zip](https://github.com/jimytao/lexicon/releases/download/v0.9.37/lexicon-extension-0.9.37.zip)**
+   - macOS：**[lexicon-extension-0.9.37-macos.zip](https://github.com/jimytao/lexicon/releases/download/v0.9.37/lexicon-extension-0.9.37-macos.zip)**
    - 两个包的功能相同；不要下载 Source code，也不需要下载任何 `.db` 文件。
 2. 将 ZIP **完整解压**到一个准备长期保留的文件夹，例如 `Documents/Lexicon Extension`。不要直接在压缩包内打开，也不要在安装后删除或移动这个文件夹。
 3. 打开浏览器扩展管理页：
@@ -137,11 +137,11 @@ Extension 的版本号随 Lexicon 主版本同步。检测到新版本时，扩�
 > **Windows** 桌面端与 **Android** 移动端原生支持**软件内自动检测与一键升级**。当发布新版本时，软件会自动弹出更新提醒，您也可在 Settings 设置页面直接检查更新并在线升级，无需每次重新手动下载安装包。
 
 ### Windows
-- **[Lexicon_0.9.36_x64-setup.exe](https://github.com/jimytao/lexicon/releases/download/v0.9.36/Lexicon_0.9.36_x64-setup.exe)**（推荐，支持软件内自动更新）
-- **[Lexicon_0.9.36_x64_en-US.msi](https://github.com/jimytao/lexicon/releases/download/v0.9.36/Lexicon_0.9.36_x64_en-US.msi)**（MSI 安装包）
+- **[Lexicon_0.9.37_x64-setup.exe](https://github.com/jimytao/lexicon/releases/download/v0.9.37/Lexicon_0.9.37_x64-setup.exe)**（推荐，支持软件内自动更新）
+- **[Lexicon_0.9.37_x64_en-US.msi](https://github.com/jimytao/lexicon/releases/download/v0.9.37/Lexicon_0.9.37_x64_en-US.msi)**（MSI 安装包）
 
-### macOS 桌面端 (v0.9.36)
-- **[Lexicon_0.9.36_universal.dmg](https://github.com/jimytao/lexicon/releases/download/v0.9.36/Lexicon_0.9.36_universal.dmg)**（通用二进制，原生支持 Apple Silicon M1-M4 及 Intel Mac）
+### macOS 桌面端 (v0.9.37)
+- **[Lexicon_0.9.37_universal.dmg](https://github.com/jimytao/lexicon/releases/download/v0.9.37/Lexicon_0.9.37_universal.dmg)**（通用二进制，原生支持 Apple Silicon M1-M4 及 Intel Mac）
 
 > **⚠️ macOS 首次打开提示“无法验证开发者”或“已损坏”解决方案（三种方式）：**  
 > 由于独立开源版本未购买 Apple 付费开发者 ID 证书，macOS Gatekeeper 默认会阻挡未签名应用。请按以下任意一种方法解除限制：
@@ -152,9 +152,9 @@ Extension 的版本号随 Lexicon 主版本同步。检测到新版本时，扩�
 >    sudo xattr -rd com.apple.quarantine /Applications/Lexicon.app
 >    ```
 
-### Android 手机 / 平板 (v0.9.36)
-- **[Lexicon_0.9.36_universal_signed.apk](https://github.com/jimytao/lexicon/releases/download/v0.9.36/Lexicon_0.9.36_universal_signed.apk)**（推荐通用包，支持软件内自动检测升级）
-- 更多架构分包请见 [Releases v0.9.36](https://github.com/jimytao/lexicon/releases/tag/v0.9.36)。
+### Android 手机 / 平板 (v0.9.37)
+- **[Lexicon_0.9.37_universal_signed.apk](https://github.com/jimytao/lexicon/releases/download/v0.9.37/Lexicon_0.9.37_universal_signed.apk)**（推荐通用包，支持软件内自动检测升级）
+- 更多架构分包请见 [Releases v0.9.37](https://github.com/jimytao/lexicon/releases/tag/v0.9.37)。
 
 ### iOS（自签侧载）
 1. 安装 **[Sideloadly](https://sideloadly.io/)**（需官网版 iTunes + iCloud）。
