@@ -8,10 +8,16 @@
  * "is it Chinese / Vietnamese" itself, so switching dictionaries or monolingual mode
  * can never leave another language's wording behind.
  *
- * Adding a language = add one entry here (+ its dictionary mapping in dictionaryContext).
+ * Adding a language with a dictionary = add one entry here (+ its mapping in
+ * dictionaryContext). Languages without one are typed by the user ("Other language") and
+ * get the same kind of spec from their name.
  */
 
-export type ExplanationLanguage = 'zh' | 'vi' | 'en'
+import { cleanLanguageName, findKnownLanguage, findRelatedLanguage } from './languageNames'
+
+/** A native language typed by the user; it has no dictionary file. */
+export type CustomLanguageCode = `custom:${string}`
+export type ExplanationLanguage = 'zh' | 'vi' | 'en' | CustomLanguageCode
 export type DictionaryTarget = 'enzh' | 'envi' | 'enen'
 
 export interface NativeLanguageSpec {
@@ -28,12 +34,19 @@ export interface NativeLanguageSpec {
   transferLabel: string
   /** Non-English language whose input counts as an OUT expression need; null for English-English. */
   supportLanguage: Exclude<ExplanationLanguage, 'en'> | null
-  dictionaryTarget: DictionaryTarget
+  /** Null when no dictionary file exists: every lookup goes to the AI. */
+  dictionaryTarget: DictionaryTarget | null
+  /** Input in this language asks for the English word instead of being explained itself. */
+  reverseInput: { code: ExplanationLanguage; name: string }
+  /** Marks this language's side of a dictionary sense line. */
+  senseLabel: string
+  /** Written in the same letters as English, so a single word can be either. */
+  sharesEnglishAlphabet?: boolean
   /** Mnemonic "story" hook that only works in the learner's own language. */
   soundAlikeHint: string
 }
 
-export const NATIVE_LANGUAGES: Record<ExplanationLanguage, NativeLanguageSpec> = {
+export const NATIVE_LANGUAGES: Record<'zh' | 'vi' | 'en', NativeLanguageSpec> = {
   zh: {
     code: 'zh',
     name: 'Chinese',
@@ -43,16 +56,21 @@ export const NATIVE_LANGUAGES: Record<ExplanationLanguage, NativeLanguageSpec> =
     transferLabel: 'Chinese-to-English transfer',
     supportLanguage: 'zh',
     dictionaryTarget: 'enzh',
+    reverseInput: { code: 'zh', name: 'Chinese' },
+    senseLabel: 'ZH',
     soundAlikeHint: 'Chinese homophones (e.g. pest -> 拍死它)',
   },
   vi: {
     code: 'vi',
     name: 'Vietnamese',
     audience: 'Vietnamese native speakers learning English',
+    sharesEnglishAlphabet: true,
     isEnglish: false,
     transferLabel: 'Vietnamese-to-English transfer',
     supportLanguage: 'vi',
     dictionaryTarget: 'envi',
+    reverseInput: { code: 'vi', name: 'Vietnamese' },
+    senseLabel: 'VI',
     soundAlikeHint: 'Vietnamese sound-alike words or phrases',
   },
   en: {
@@ -63,12 +81,55 @@ export const NATIVE_LANGUAGES: Record<ExplanationLanguage, NativeLanguageSpec> =
     transferLabel: 'source-language transfer',
     supportLanguage: null,
     dictionaryTarget: 'enen',
+    reverseInput: { code: 'zh', name: 'Chinese' },
+    senseLabel: 'EN',
     soundAlikeHint: 'English wordplay, rhymes, puns or spelling tricks (e.g. "hear" has "ear")',
   },
 }
 
+function isCustomLanguage(code: ExplanationLanguage): code is CustomLanguageCode {
+  return code.startsWith('custom:')
+}
+
+function customLanguageSpec(code: CustomLanguageCode): NativeLanguageSpec {
+  const name = code.slice('custom:'.length)
+  const related = findRelatedLanguage(name)
+  return {
+    code,
+    name,
+    audience: `${name} native speakers learning English`,
+    isEnglish: false,
+    transferLabel: `${name}-to-English transfer`,
+    supportLanguage: code,
+    dictionaryTarget: null,
+    reverseInput: { code, name },
+    senseLabel: name,
+    sharesEnglishAlphabet: related ? related.scripts.includes('Latin') : /\p{Script=Latin}/u.test(name),
+    soundAlikeHint: `${name} sound-alike words or phrases`,
+  }
+}
+
 export function getNativeLanguage(code: ExplanationLanguage | undefined): NativeLanguageSpec {
-  return NATIVE_LANGUAGES[code ?? 'zh'] ?? NATIVE_LANGUAGES.zh
+  const language = code ?? 'zh'
+  return isCustomLanguage(language) ? customLanguageSpec(language) : NATIVE_LANGUAGES[language] ?? NATIVE_LANGUAGES.zh
+}
+
+/**
+ * The language a user typed as their own, in any spelling. One that has a built-in
+ * dictionary resolves to it; null when nothing usable was typed.
+ */
+export function resolveCustomLanguage(raw: unknown): ExplanationLanguage | null {
+  const name = cleanLanguageName(raw)
+  if (!/\p{L}/u.test(name)) return null
+  const known = findKnownLanguage(name)
+  return known?.builtin ?? `custom:${known?.name ?? name}`
+}
+
+const INPUT_LANGUAGE_NAMES: Record<string, string> = { en: 'English', zh: 'Chinese', ja: 'Japanese', ko: 'Korean' }
+
+/** Name of the typed language for the user message, or undefined when it is not known. */
+export function inputLanguageName(spec: NativeLanguageSpec, inputLang: string): string | undefined {
+  return inputLang === spec.code ? spec.name : INPUT_LANGUAGE_NAMES[inputLang]
 }
 
 /** Bare ASCII quotes inside JSON string values break parsing (seen with DeepSeek Flash). */
@@ -95,6 +156,12 @@ LEARNER LANGUAGE CONTRACT (overrides any conflicting wording above):
 - In JSON output, keys never change. A key named "zh" is a legacy name: fill it with ${spec.name}.${JSON_QUOTE_RULE}`
 }
 
+/** Same, inside a prompt's "Given an … word" line. */
+export function promptInputLabel(spec: NativeLanguageSpec, inputLang: string): string {
+  if (inputLang === spec.code && !spec.dictionaryTarget) return spec.name
+  return inputLang === 'zh' ? 'foreign language' : INPUT_LANGUAGE_NAMES[inputLang] ?? 'foreign language'
+}
+
 /** How the learner's input relates to their native language — one line, language-agnostic. */
 export function buildInputDirectionRule(spec: NativeLanguageSpec, inputLang: string): string {
   if (spec.isEnglish) return ''
@@ -102,7 +169,10 @@ export function buildInputDirectionRule(spec: NativeLanguageSpec, inputLang: str
     return `- ${spec.name} input (the learner's native language): produce the most natural English equivalent or expression, then explain it in ${spec.name}.`
   }
   if (inputLang === 'en') {
-    return `- English input: explain and translate it in ${spec.name}.`
+    const ambiguous = spec.sharesEnglishAlphabet
+      ? ` The input may actually be ${spec.name}, which uses the same letters: if it is clearly ${spec.name} and not an English word or expression, give the most natural English equivalent as correctForm and explain that instead.`
+      : ''
+    return `- English input: explain and translate it in ${spec.name}.${ambiguous}`
   }
   return `- Input in another language: translate it into ${spec.name} and write all explanatory text in ${spec.name}. Keep the original term only where it identifies the expression itself.`
 }

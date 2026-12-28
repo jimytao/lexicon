@@ -21,6 +21,7 @@ const storage = vi.hoisted(() => {
 })
 
 import { useHistoryStore } from './historyStore'
+import { useInputLanguageStore } from './inputLanguageStore'
 
 const KEY = 'lexicon-history'
 const history = () => useHistoryStore.getState()
@@ -112,5 +113,38 @@ describe('history entry direction tag', () => {
     for (const e of history().words) {
       expect(e.direction, e.word).toBe(Number(e.word.slice(1)) % 3 === 0 ? 'out' : 'in')
     }
+  })
+})
+
+describe('H3 the language the AI recognised (lexicon-docs/14 §8)', () => {
+  beforeEach(() => useInputLanguageStore.setState({ languages: {} }))
+
+  it('corrects the tag of an entry, and leaves the user’s choice for English', () => {
+    history().add('委婉', 'full', 'lookup', 'out')
+    history().add('cam on', 'full', 'lookup', 'in')
+    history().add('satisfaction', 'full', 'lookup', 'in')
+    history().learnLanguage('委婉', 'Chinese', 'irrelevant')
+    history().learnLanguage(' Cam on ', 'Vietnamese', 'out')
+    history().learnLanguage('satisfaction', 'English', null)
+    history().learnLanguage('not listed', 'French', 'irrelevant')
+    expect(history().words).toEqual([
+      { word: 'satisfaction', lookupAiMode: 'full', coreAiMode: null, direction: 'in', language: 'English' },
+      { word: 'cam on', lookupAiMode: 'full', coreAiMode: null, direction: 'out', language: 'Vietnamese' },
+      { word: '委婉', lookupAiMode: 'full', coreAiMode: null, language: 'Chinese' },
+    ])
+  })
+
+  it('survives a restart, so the text is not asked about again', async () => {
+    await reloadWith([{ word: '委婉', lookupAiMode: null, coreAiMode: null, language: 'Chinese' }, { word: 'x', language: 7 }])
+    expect(entry('委婉')?.language).toBe('Chinese')
+    expect(entry('x')).not.toHaveProperty('language')
+    expect(useInputLanguageStore.getState().languages).toEqual({ '委婉': 'Chinese' })
+  })
+
+  it('an entry created later knows it too, and a new lookup keeps it', () => {
+    useInputLanguageStore.getState().learn('手紙', 'Japanese')
+    history().add('手紙', 'full', 'lookup', null)
+    history().add('手紙', 'full', 'core')
+    expect(entry('手紙')?.language).toBe('Japanese')
   })
 })

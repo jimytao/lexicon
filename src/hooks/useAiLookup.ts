@@ -1,6 +1,6 @@
 import { useRef, useCallback } from 'react'
 import { useResultStore } from '../stores/resultStore'
-import { useSearchStore, detectLanguage, detectQueryType } from '../stores/searchStore'
+import { useSearchStore, detectQueryType } from '../stores/searchStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import {
   analyzeWord,
@@ -13,7 +13,11 @@ import {
   type MeaningsAnchor,
 } from '../services/ai'
 import { recordSentenceCorrectionEvent, resolveCurrentLearningRoute } from '../services/profile'
-import { resolveDictionaryContext, type ExplanationLanguage } from '../services/dictionaryContext'
+import { resolveDictionaryContext, resolveNativeLanguage } from '../services/dictionaryContext'
+import { useHistoryStore } from '../stores/historyStore'
+import { afterLanguageCheck, trackLanguageCheck, useInputLanguageStore } from '../stores/inputLanguageStore'
+import { classifyInput, isReverseLookup, needsLanguageCheck, parseInputLanguage } from '../utils/inputLanguage'
+import { directionLock, settledRoute } from '../utils/learningDirection'
 import { combineSignals } from '../utils/abortSignal'
 import { classifyAiRequestError } from '../utils/aiRequestErrors'
 import { createAiRequestGate, shouldCommitAiDisplay } from '../utils/aiRequestGate'
@@ -76,6 +80,52 @@ function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
 
+/** The AI named the language of a text that does not show it: tag, profile and prompts follow. */
+function learnInputLanguage(query: string, answer: string | undefined): void {
+  const language = parseInputLanguage(query, answer)
+  if (!language) return
+  useInputLanguageStore.getState().learn(query, language)
+  const settings = useSettingsStore.getState()
+  if (settings.historyEnabled) useHistoryStore.getState().learnLanguage(query, language, directionLock(query, settings))
+}
+
+/**
+ * The stage-1 request. Undefined when the AI found the input to be in another language
+ * than the one it was resolved for: that reading must not be shown or passed on.
+ */
+function resolveSkeleton(
+  query: string,
+  kind: 'word' | 'phrase' | 'sentence',
+  signal: AbortSignal,
+  applySkeleton: (skeleton: MeaningsAnchor) => void,
+): Promise<MeaningsAnchor | undefined> {
+  const spec = resolveNativeLanguage(query, useSettingsStore.getState())
+  const readAs = classifyInput(query, spec)
+  const asksLanguage = needsLanguageCheck(query, spec)
+  const request = resolveQuerySkeleton(query, kind, spec.code, signal).then(({ inputLanguage, ...skeleton }) => {
+    if (asksLanguage) learnInputLanguage(query, inputLanguage)
+    if (classifyInput(query, spec) !== readAs) return undefined
+    applySkeleton(skeleton)
+    return skeleton
+  })
+  if (asksLanguage) trackLanguageCheck(query, request)
+  return request
+}
+
+/** Await the stage-1 request. A real cancel must stop the whole lookup; a bad-JSON answer must not. */
+async function settledSkeleton(request: Promise<MeaningsAnchor | undefined>, signal: AbortSignal): Promise<MeaningsAnchor | undefined> {
+  try {
+    return await request
+  } catch (e) {
+    if (classifyAiRequestError(e, signal.reason) === 'abort') throw e
+    return undefined
+  }
+}
+
+/** The direction a submitted lookup is for, given what is known about its language now. */
+const routeNow = (query: string, submitted: LearningRoute): LearningRoute =>
+  settledRoute(query, submitted, useSettingsStore.getState())
+
 /**
  * Stage-1 policy for word queries.
  *
@@ -84,7 +134,7 @@ function errorMessage(e: unknown): string {
  * target actually is:
  *
  *   local dictionary hit  -> free, we already know the word and its senses
- *   Chinese input         -> genuinely ambiguous, worth a serial round trip
+ *   native-language input -> genuinely ambiguous, worth a serial round trip
  *   everything else       -> the halves will agree on their own; resolve in the
  *                            background purely to paint something early
  *
@@ -118,25 +168,17 @@ async function resolveWordAnchor(
     }
   }
 
-  const language = resolveDictionaryContext(word, useSettingsStore.getState()).explanationLanguage
-
-  if (detectLanguage(word) === 'zh') {
-    try {
-      const skeleton = await resolveQuerySkeleton(word, 'word', language, signal)
-      applySkeleton(skeleton)
-      return skeleton
-    } catch (e) {
-      // A real cancel must stop the whole request; a bad-JSON resolution must not.
-      if (classifyAiRequestError(e, signal.reason) === 'abort') throw e
-      return undefined
-    }
-  }
-
-  void previewSkeleton(word, 'word', language, signal, applySkeleton)
+  const reverse = isReverseLookup(word, resolveNativeLanguage(word, useSettingsStore.getState()))
+  const request = resolveSkeleton(word, 'word', signal, applySkeleton)
+  if (reverse) return settledSkeleton(request, signal)
+  previewOnly(request)
   return undefined
 }
 
-/** Stage-1 policy for phrases/sentences: preview only, never blocking. */
+/**
+ * Stage-1 policy for phrases/sentences: preview only. It blocks in one case, Chinese
+ * characters that may be Chinese or Japanese, because the halves are asked differently.
+ */
 async function resolvePhraseAnchor(
   phrase: string,
   signal: AbortSignal,
@@ -144,10 +186,14 @@ async function resolvePhraseAnchor(
 ): Promise<MeaningsAnchor | undefined> {
   const dictionaryContext = resolveDictionaryContext(phrase, useSettingsStore.getState())
   const isSentence = dictionaryContext.queryType === 'sentence'
+  const spec = resolveNativeLanguage(phrase, useSettingsStore.getState())
+  const mustKnowLanguage = isReverseLookup(phrase, spec) && needsLanguageCheck(phrase, spec)
 
   // A sentence has exactly one faithful reading and the halves cannot diverge on
   // it, so there is nothing to arbitrate — resolve only to paint the gist early.
-  void previewSkeleton(phrase, isSentence ? 'sentence' : 'phrase', dictionaryContext.explanationLanguage, signal, applySkeleton)
+  const request = resolveSkeleton(phrase, isSentence ? 'sentence' : 'phrase', signal, applySkeleton)
+  if (mustKnowLanguage) await settledSkeleton(request, signal)
+  else previewOnly(request)
   return undefined
 }
 
@@ -155,16 +201,8 @@ async function resolvePhraseAnchor(
  * Fire-and-forget early paint. Deliberately swallows every failure: this never
  * gates the real halves, and its signal is shared with them so it dies with them.
  */
-function previewSkeleton(
-  query: string,
-  kind: 'word' | 'phrase' | 'sentence',
-  language: ExplanationLanguage,
-  signal: AbortSignal,
-  applySkeleton: (skeleton: MeaningsAnchor) => void,
-): Promise<void> {
-  return resolveQuerySkeleton(query, kind, language, signal)
-    .then(applySkeleton)
-    .catch(() => { /* preview only — the real halves carry the request */ })
+function previewOnly(request: Promise<unknown>): void {
+  request.catch(() => { /* preview only — the real halves carry the request */ })
 }
 
 /* ---------------- Per-query in-flight split requests ---------------- */
@@ -452,7 +490,9 @@ export function useAiLookup() {
     const applySkeleton = (skeleton: MeaningsAnchor) => store().applyQuerySkeleton(id, skeleton)
 
     try {
-      const anchor = await resolveWordAnchor(word, tag, signal, applySkeleton)
+      const resolving = resolveWordAnchor(word, tag, signal, applySkeleton)
+      afterLanguageCheck(word, () => store().rerouteCombined(id, routeNow(word, learningRoute)))
+      const anchor = await resolving
 
       // One shared web search instead of one per half (it used to run twice).
       const webResults = await performWebSearch(word, signal)
@@ -467,7 +507,8 @@ export function useAiLookup() {
       // request is superseded, so a late half can never touch another query.
       const runHalf = async (half: CombinedHalf) => {
         try {
-          const r = await aiFullLookup(word, true, signal, half, { anchor, webResults, learningRoute })
+          const r = await aiFullLookup(word, true, signal, half, { anchor, webResults, learningRoute: routeNow(word, learningRoute) })
+          r.learningRoute = routeNow(word, learningRoute)
           landed += 1
           store().commitCombinedHalf(id, half, r)
         } catch (e) {
@@ -528,7 +569,9 @@ export function useAiLookup() {
     const applySkeleton = (skeleton: MeaningsAnchor) => store().applyQuerySkeleton(id, skeleton)
 
     try {
-      const anchor = await resolvePhraseAnchor(phrase, signal, applySkeleton)
+      const resolving = resolvePhraseAnchor(phrase, signal, applySkeleton)
+      afterLanguageCheck(phrase, () => store().rerouteCombined(id, routeNow(phrase, learningRoute)))
+      const anchor = await resolving
       const webResults = await performWebSearch(phrase, signal)
 
       const selected: CombinedHalf = cognitiveFromSearchMode(useSearchStore.getState().mode)
@@ -540,7 +583,8 @@ export function useAiLookup() {
 
       const runHalf = async (half: CombinedHalf) => {
         try {
-          const r = await aiPhraseQuery(phrase, true, signal, half, { anchor, webResults, learningRoute })
+          const r = await aiPhraseQuery(phrase, true, signal, half, { anchor, webResults, learningRoute: routeNow(phrase, learningRoute) })
+          r.learningRoute = routeNow(phrase, learningRoute)
           landed += 1
           if (half === 'lookup') captured.lookup = r
           store().commitCombinedPhraseHalf(id, half, r)
@@ -568,7 +612,9 @@ export function useAiLookup() {
       // query: the sentence was still theirs, only the screen changed.
       const lr = captured.lookup
       if (lr && (lr.unnaturalMindModel || lr.correctForm)) {
-        recordSentenceCorrectionEvent(phrase, lr.correctForm, lr.unnaturalMindModel, learningRoute)
+        afterLanguageCheck(phrase, () => {
+          recordSentenceCorrectionEvent(phrase, lr.correctForm, lr.unnaturalMindModel, routeNow(phrase, learningRoute))
+        })
       }
     } catch (e) {
       const kind = classifyAiRequestError(e, signal.reason)

@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { normalizeQuery } from '../utils/text'
-import type { CognitiveMode, LearningDirection } from '../types'
+import { learnedLanguage, useInputLanguageStore } from './inputLanguageStore'
+import type { CognitiveMode, LearningDirection, LearningRoute } from '../types'
 
 const HISTORY_LIMIT = 100
 
@@ -13,16 +14,20 @@ export interface HistoryEntry {
   lookupAiMode: AiMode
   /** Pure Core 轨：full / phrase（Core 不做 analyze） */
   coreAiMode: AiMode
-  /** IN / OUT used by the latest lookup. Absent on entries saved before it was recorded. */
+  /** IN / OUT of the latest lookup. Absent for other languages and on entries saved before it was recorded. */
   direction?: LearningDirection
+  /** What the AI recognised, for text that does not show its own language. */
+  language?: string
 }
 
 interface HistoryStore {
   words: HistoryEntry[]
-  /** Omit `direction` when only revisiting an entry: its stored direction is kept. */
-  add: (word: string, aiMode?: AiMode, cognitive?: CognitiveMode, direction?: LearningDirection) => void
+  /** `direction`: omit when only revisiting (the stored tag is kept); null = no tag, and removes one. */
+  add: (word: string, aiMode?: AiMode, cognitive?: CognitiveMode, direction?: LearningDirection | null) => void
   /** `direction` is used only if the entry has to be created; an existing one is never retagged. */
-  upgrade: (word: string, aiMode: AiMode, cognitive?: CognitiveMode, direction?: LearningDirection) => void
+  upgrade: (word: string, aiMode: AiMode, cognitive?: CognitiveMode, direction?: LearningDirection | null) => void
+  /** The AI recognised the language: remember it, and set the tag it decides (null = the user's choice stands). */
+  learnLanguage: (word: string, language: string, lock: Exclude<LearningRoute, 'in'> | null) => void
   remove: (word: string) => void
   clear: () => void
 }
@@ -47,6 +52,7 @@ function migrateEntry(raw: unknown): HistoryEntry | null {
   const coreAiMode = (obj.coreAiMode as AiMode | undefined) ?? null
   const entry: HistoryEntry = { word, lookupAiMode, coreAiMode }
   if (obj.direction === 'in' || obj.direction === 'out') entry.direction = obj.direction
+  if (typeof obj.language === 'string' && obj.language) entry.language = obj.language
   return entry
 }
 
@@ -71,6 +77,9 @@ export const useHistoryStore = create<HistoryStore>()(
             : base.coreAiMode,
         }
         if (direction) newEntry.direction = direction
+        else if (direction === null) delete newEntry.direction
+        const language = learnedLanguage(normalized)
+        if (language) newEntry.language = language
         // Plain Instant add (aiMode null) just bumps to front: the track flags above stay as they were.
         set({ words: [newEntry, ...filtered].slice(0, HISTORY_LIMIT) })
       },
@@ -92,6 +101,17 @@ export const useHistoryStore = create<HistoryStore>()(
           }),
         })
       },
+      learnLanguage: (word, language, lock) => {
+        const normalized = normalizeQuery(word)
+        set({
+          words: get().words.map((e) => {
+            if (normalizeQuery(e.word) !== normalized) return e
+            const { direction, ...rest } = e
+            const kept = lock === null ? direction : lock === 'out' ? lock : undefined
+            return { ...rest, ...(kept && { direction: kept }), language }
+          }),
+        })
+      },
       remove: (word) => {
         const normalized = normalizeQuery(word)
         if (!normalized) return
@@ -106,6 +126,9 @@ export const useHistoryStore = create<HistoryStore>()(
         state.words = (state.words as unknown[])
           .map(migrateEntry)
           .filter((e): e is HistoryEntry => e !== null)
+        for (const e of state.words) {
+          if (e.language) useInputLanguageStore.getState().learn(e.word, e.language)
+        }
       },
     }
   )

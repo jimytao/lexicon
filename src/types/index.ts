@@ -5,7 +5,7 @@ export type Language = 'en' | 'zh' | 'vi' | 'ja' | 'ko' | 'other'
 export type LearningDirection = 'in' | 'out'
 /** `irrelevant` queries still work normally but never enter the English learner profile. */
 export type LearningRoute = LearningDirection | 'irrelevant'
-export type ProfileLearnerLanguage = 'en' | 'zh' | 'vi'
+export type ProfileLearnerLanguage = 'en' | 'zh' | 'vi' | `custom:${string}`
 
 export interface SuggestItem {
   word: string

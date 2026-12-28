@@ -43,10 +43,10 @@
 
 ### IN / OUT 学习方向（2026-09-24）
 
-- `SearchBar` 左侧方向胶囊替代静态放大镜：只呈现当前 `IN ↓` 或 `OUT ↑`，输入为空、正在输入或已有结果时都可单击切换并把焦点还给 textarea；不会增加提交步骤。方向按钮按下时不主动夺走鼠标焦点，textarea 重新聚焦会取消尚未执行的 200ms blur 任务；延迟关闭前还会复核真实 DOM 焦点，因此连续切换方向时历史记录保持稳定。
-- `resolveLearningRoute(query, selectedDirection, dictionaryRoutingSettings)` 返回 `'in' | 'out' | 'irrelevant'`，并服从单词 / 短语 / 句子的英英覆盖：英文和当前有效词典辅助语言都使用手动方向，英英没有辅助语言；第三语言与非语言内容仍为 irrelevant。
+- `SearchBar` 左侧方向胶囊替代静态放大镜：只呈现当前 `IN ↓` 或 `OUT ↑`，输入为空或英语时可单击切换；输入母语时锁定为 OUT，其他语言显示「—」（`directionLock`），此时单击不改变用户自己的选择。单击后把焦点还给 textarea；不会增加提交步骤。方向按钮按下时不主动夺走鼠标焦点，textarea 重新聚焦会取消尚未执行的 200ms blur 任务；延迟关闭前还会复核真实 DOM 焦点，因此连续切换方向时历史记录保持稳定。
+- `resolveLearningRoute(query, selectedDirection, dictionaryRoutingSettings)` 返回 `'in' | 'out' | 'irrelevant'`，并服从单词 / 短语 / 句子的英英覆盖：英文使用手动方向，母语固定 `out`，英英没有母语；第三语言与非语言内容仍为 irrelevant。
 - `App.handleWordSelect` 在 hydration / DB 查询前捕获 `directionSnapshot`，并把解析出的 route 显式传给 `triggerCombinedLookup` / `triggerCombinedPhraseQuery`；提交后再切换胶囊只影响下一条查询。
-- **历史方向（2026-12-20）**：查询时把方向写入 `HistoryEntry.direction`；点开历史由 `resolveSubmitDirection(word, true)` 取当时方向并让按钮显示它，换成别的词后恢复用户自己的选择。`HistoryList` 用中性小字显示 IN / OUT。四条入口（普通搜索、历史、✨、标签切换）都经 `beginSearchRoute` 固定方向，勿直接读 `learningDirection`。详见 `13-history-direction-tag.md`。
+- **历史方向（2026-12-20）**：查询时把 route 写入 `HistoryEntry.direction`（`historyTag`：irrelevant 不带标签，并清除旧标签）；`HistoryList` 按同一规则校正旧标签的显示；点开历史由 `resolveSubmitDirection(word, true)` 取当时方向并让按钮显示它，换成别的词后恢复用户自己的选择。`HistoryList` 用中性小字显示 IN / OUT。四条入口（普通搜索、历史、✨、标签切换）都经 `beginSearchRoute` 固定方向，勿直接读 `learningDirection`。详见 `13-history-direction-tag.md`。
 - `resolveLearnerLanguagePolicy(query, settings)` 从同一有效词典给出 `zh` / `vi` / `en` Profile 身份。`ProfileModal` 使用一个 `UserLanguageProfile`，但证据按 IN / OUT + learnerLanguage 隔离；手动归纳按钮显示真实 pending 数，0 条时显示最新并禁用。
 - `ProfileInsightChip` 需要 `direction`，并优先用 App 保存的 `learningRoute` 快照复核；兼容回退才用 `routeQuery`（原始查询，而非 AI 修正后的英文）重新解析。旧缓存没有方向元数据时保持隐藏。
 
@@ -155,7 +155,8 @@ interface SettingsStore {
   searchApiKeys: Record<string, string> // 按 searchProvider 存储，如 { tavily: 'tvly-...', brave: 'BSA...' }
   tavilyApiKey: string               // @deprecated 旧字段；与 searchApiKeys.tavily 双写，merge 时迁移
   maxExercises: number            // 练习题数，1–10，默认 5
-  mainDictionary: 'en-zh' | 'en-vi' | 'en-en' // 默认词典；Monolingual 按查询类型临时覆盖为英英
+  customNativeLanguage: string // mainDictionary 为 other 时的母语，用户自填
+  mainDictionary: 'en-zh' | 'en-vi' | 'en-en' | 'other' // 默认词典；Monolingual 按查询类型临时覆盖为英英
   defaultLearningDirection: LearningDirection // 搜索栏初始方向，默认 'in'
   chatRichContextDefault: boolean  // Chat 默认开启完整语境
   pronunciationAccent: 'uk' | 'us' // 默认发音口音偏好
@@ -170,7 +171,8 @@ interface SettingsStore {
   setSearchApiKeyForProvider: (providerId: 'tavily' | 'brave', key: string) => void
   setAppearance: (v: 'light' | 'dark' | 'system') => void
   setMaxExercises: (v: number) => void
-  setMainDictionary: (v: 'en-zh' | 'en-vi' | 'en-en') => void
+  setMainDictionary: (v: 'en-zh' | 'en-vi' | 'en-en' | 'other') => void
+  setCustomNativeLanguage: (v: string) => void
   setDefaultLearningDirection: (v: LearningDirection) => void
   setChatRichContextDefault: (v: boolean) => void
   setPronunciationAccent: (v: 'uk' | 'us') => void

@@ -6,6 +6,7 @@
  */
 
 import type { Mode } from '../types'
+import { normalizeQuery } from './text'
 
 export type DictHitSearchPlan =
   | { kind: 'instant-only' }
@@ -21,6 +22,16 @@ export function planDictHitNormalSearch(mode: Mode): DictHitSearchPlan {
     return { kind: 'l1-then-combined' }
   }
   return { kind: 'instant-only' }
+}
+
+/**
+ * What the AI tabs of a dictionary page are about: the text that was submitted, not the
+ * entry it led to ("委婉" shows the entry "at rest"). Null when the box now holds other
+ * text, which is a new lookup.
+ */
+export function dictionaryPageQuery(submitted: string, typed: string, entryWord: string): string | null {
+  const query = submitted.trim() || entryWord
+  return !typed.trim() || normalizeQuery(typed) === normalizeQuery(query) ? query : null
 }
 
 /**

@@ -12,10 +12,9 @@ describe('learning direction UI contract', () => {
     expect(searchBarSource).toContain('setLearningDirection')
   })
 
-  it('keeps the direction control interactive while text or results are present', () => {
-    expect(searchBarSource).not.toContain('disabled={isAutoRouted || isProfileIrrelevant}')
-    expect(searchBarSource).not.toContain('isLearningRouteForced')
-    expect(searchBarSource).toMatch(/const displayedDirection = learningDirection/)
+  it('locks only when the typed language already decides the direction', () => {
+    // Behaviour is covered by directionLockButton.test.ts; the user's own choice stays in the store.
+    expect(searchBarSource).toMatch(/if \(!lock\) setLearningDirection\(/)
   })
 
   it('offers a separate default direction choice in the Profile settings area', () => {

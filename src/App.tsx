@@ -20,9 +20,11 @@ import {
   normalizeQuery,
   cognitiveFromSearchMode,
 } from './utils/text'
-import { planDictHitNormalSearch } from './utils/searchPath'
+import { dictionaryPageQuery, planDictHitNormalSearch } from './utils/searchPath'
 import { decideHistoryClickRoute } from './utils/historyDecisionTree'
 import { resolveSubmitDirection } from './utils/historyDirection'
+import { historyTag, settledRoute } from './utils/learningDirection'
+import { afterLanguageCheck, useInputLanguageStore } from './stores/inputLanguageStore'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { DictionaryStatus } from './components/DictionaryStatus'
 import { useDictionaryStore } from './stores/dictionaryStore'
@@ -99,19 +101,23 @@ export function App() {
   const localWordSnapshotRef = useRef<{ wordResult: WordResult; relatedPhrases: SuggestItem[] } | null>(null)
   const lastProfileQueryRef = useRef<string>('')
   const activeLearningRouteRef = useRef<LearningRoute>('irrelevant')
-  const [activeLearningRoute, setActiveLearningRoute] = useState<LearningRoute>('irrelevant')
-  /** The query the route above belongs to, with the direction it was submitted in. */
-  const activeSearchRef = useRef<{ word: string; direction: LearningDirection } | null>(null)
+  const [activeSearch, setActiveSearch] = useState<{ word: string; route: LearningRoute }>({ word: '', route: 'irrelevant' })
+  /** The query the route above belongs to. */
+  const activeSearchRef = useRef<{ word: string } | null>(null)
   const lastScrollTopRef = useRef(0)
   const { mode, query, setMode } = useSearchStore()
   const {
     appearance,
     performanceMode,
     mainDictionary,
+    customNativeLanguage,
     monolingualWord,
     monolingualPhrase,
     monolingualSentence,
   } = useSettingsStore()
+  // Re-render when the AI tells the language of a query, so the views get the corrected route.
+  useInputLanguageStore()
+  const activeLearningRoute = settledRoute(activeSearch.word, activeSearch.route, useSettingsStore.getState())
   const { add: addHistory, upgrade: upgradeHistoryRaw } = useHistoryStore()
   // Persist rehydrates async; applying theme before that would overwrite index.html with default `system`.
   const [settingsHydrated, setSettingsHydrated] = useState(() =>
@@ -128,16 +134,22 @@ export function App() {
     // Switched off means nothing is written: no new entries, no changes to old ones.
     if (!useSettingsStore.getState().historyEnabled) return
     const track = cognitive ?? cognitiveFromSearchMode(useSearchStore.getState().mode)
-    upgradeHistoryRaw(word, aiMode, track, activeSearchRef.current?.direction)
+    upgradeHistoryRaw(word, aiMode, track, historyTag(activeRoute()))
   }
 
   /** Fix the direction of one lookup for everything that follows it (AI, chat, insight, history). */
   function beginSearchRoute(word: string, direction: LearningDirection): LearningRoute {
     const learningRoute = resolveCurrentLearningRoute(word, direction)
-    activeSearchRef.current = { word: normalizeQuery(word), direction }
+    activeSearchRef.current = { word: normalizeQuery(word) }
     activeLearningRouteRef.current = learningRoute
-    setActiveLearningRoute(learningRoute)
+    setActiveSearch({ word, route: learningRoute })
     return learningRoute
+  }
+
+  /** The route of the query on screen, corrected once the AI has told its language. */
+  function activeRoute(): LearningRoute {
+    const word = activeSearchRef.current?.word
+    return word ? settledRoute(word, activeLearningRouteRef.current, useSettingsStore.getState()) : activeLearningRouteRef.current
   }
 
   // Appearance: class-based `.dark` + optional Tauri window theme; system listens to matchMedia.
@@ -212,7 +224,7 @@ export function App() {
     cancelAi,
   } = useAiLookup()
   const { status, hasSeenBadge, checkUpdate, cleanupOldApks, setHasSeenBadge, isModalOpen, toastMessage, clearToast, openModal } = useUpdateStore()
-  const routingKey = `${mainDictionary}:${monolingualWord}:${monolingualPhrase}:${monolingualSentence}`
+  const routingKey = `${mainDictionary}:${customNativeLanguage}:${monolingualWord}:${monolingualPhrase}:${monolingualSentence}`
   const previousRoutingKeyRef = useRef(routingKey)
 
   // A request started under the old language must never repaint after settings change.
@@ -341,14 +353,20 @@ export function App() {
     // → Lookup / Core with dictionary L1 on screen: keep L1, fill combined (view switch only if cached)
     if ((next === 'ai' || next === 'core') && searchSource === 'local' && currentWord) {
       // Dictionary page → Lookup/Core is the dictionary-assisted lane, not force-AI.
-      rememberSearchLane(currentWord.word, 'normal')
-      const cached = store.getCachedCombined(currentWord.word, 'normal', activeLearningRouteRef.current)
+      const pageQuery = dictionaryPageQuery(activeSearch.word, currentQuery, currentWord.word)
+      if (pageQuery === null) {
+        // Typed but never submitted: a new lookup, starting with the dictionary.
+        void handleWordSelect(currentQuery.trim())
+        return
+      }
+      rememberSearchLane(pageQuery, 'normal')
+      const cached = store.getCachedCombined(pageQuery, 'normal', activeRoute())
       if (cached) {
-        store.setCombinedResult(currentWord.word, cached, 'normal')
-        upgradeHistory(currentWord.word, 'full')
+        store.setCombinedResult(pageQuery, cached, 'normal')
+        upgradeHistory(pageQuery, 'full')
       } else if (store.aiStatus !== 'loading') {
-        triggerCombinedLookup(currentWord.word, false, 'normal', activeLearningRouteRef.current)
-        upgradeHistory(currentWord.word, 'full')
+        triggerCombinedLookup(pageQuery, false, 'normal', activeRoute())
+        upgradeHistory(pageQuery, 'full')
       }
       return
     }
@@ -367,20 +385,20 @@ export function App() {
       const qt = detectQueryType(target)
       if (qt === 'phrase' || qt === 'sentence') {
         setSearchSource('phrase')
-        const cached = store.getCachedCombinedPhrase(target, tag, activeLearningRouteRef.current)
+        const cached = store.getCachedCombinedPhrase(target, tag, activeRoute())
         if (cached) {
           store.setCombinedPhraseResult(target, cached, tag)
         } else {
-          triggerCombinedPhraseQuery(target, false, tag, activeLearningRouteRef.current)
+          triggerCombinedPhraseQuery(target, false, tag, activeRoute())
         }
         upgradeHistory(target, 'phrase')
       } else {
         setSearchSource('ai-full')
-        const cached = store.getCachedCombined(target, tag, activeLearningRouteRef.current)
+        const cached = store.getCachedCombined(target, tag, activeRoute())
         if (cached) {
           store.setCombinedResult(target, cached, tag)
         } else {
-          triggerCombinedLookup(target, false, tag, activeLearningRouteRef.current)
+          triggerCombinedLookup(target, false, tag, activeRoute())
         }
         upgradeHistory(target, 'full')
       }
@@ -446,14 +464,7 @@ export function App() {
     }
     lastProfileQueryRef.current = word
 
-    const { result, queryType } = await selectWord(word, fromHistory ? undefined : directionSnapshot)
-
-    // Record a lookup event only for genuine word/phrase-as-word lookups,
-    // NOT for phrase/sentence queries (those emit richer sentence-correction events)
-    // and NOT for fromHistory revisits (already counted on first lookup).
-    if (!fromHistory && queryType !== 'phrase' && queryType !== 'sentence') {
-      recordLookupEvent(word, result?.coreConcept?.image, learningRoute)
-    }
+    const { result, queryType } = await selectWord(word, fromHistory ? undefined : historyTag(learningRoute))
 
     if (result) {
       // Save snapshot for potential AI-full → Instant restore
@@ -580,17 +591,28 @@ export function App() {
         }
       }
     }
+
+    // Record a lookup event for words and for phrases the dictionary has ("give up"),
+    // NOT for other phrases and sentences (their AI answer records a richer event)
+    // and NOT for fromHistory revisits (already counted on first lookup).
+    // Last, because a request started above may first have to tell the language.
+    if (!fromHistory && (result || (queryType !== 'phrase' && queryType !== 'sentence'))) {
+      afterLanguageCheck(word, () => {
+        recordLookupEvent(word, result?.coreConcept?.image, settledRoute(word, learningRoute, useSettingsStore.getState()))
+      })
+    }
   }
 
 
   // Retry is always a fresh request with a new id: it must not be answered from a
   // half-filled cache, and it supersedes whatever is still running for this query.
   function handleRetry() {
-    const route = activeLearningRouteRef.current
+    const route = activeRoute()
     if (searchSource === 'local' && wordResult && (mode === 'ai' || mode === 'core')) {
       // Dictionary page: Try Again refreshes the dictionary-assisted lookup.
-      rememberSearchLane(wordResult.word, 'normal')
-      triggerCombinedLookup(wordResult.word, true, 'normal', route)
+      const pageQuery = activeSearch.word || wordResult.word
+      rememberSearchLane(pageQuery, 'normal')
+      triggerCombinedLookup(pageQuery, true, 'normal', route)
     } else if (searchSource === 'phrase' && query) {
       triggerCombinedPhraseQuery(query, true, searchLaneTag(query), route)
     } else if (searchSource === 'ai-full' && query) {
@@ -624,7 +646,7 @@ export function App() {
     else setSearchSource('ai-full')
     // triggerForceAi records the bypass lane and does not read the lexicon entry.
     triggerForceAi(word, learningRoute)
-    if (useSettingsStore.getState().historyEnabled) addHistory(word, phraseLike ? 'phrase' : 'full', 'lookup', directionSnapshot)
+    if (useSettingsStore.getState().historyEnabled) addHistory(word, phraseLike ? 'phrase' : 'full', 'lookup', historyTag(learningRoute))
   }
 
   // Virtual keyboard occlusion fix (iOS/Android 8-16)

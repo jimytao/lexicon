@@ -24,7 +24,7 @@ import type {
   WeaknessPattern,
 } from '../types'
 import { DEFAULT_CONFIDENCE } from '../utils/profileHeat'
-import { getNativeLanguage, type NativeLanguageSpec } from '../services/nativeLanguage'
+import type { NativeLanguageSpec } from '../services/nativeLanguage'
 import { LANES, LANE_TITLE, isLane, partitionByLane, querySource } from './lanes'
 import { PROVENANCE_LEGEND, containsSpan, normalizeForMatch, tagText } from './provenance'
 
@@ -171,8 +171,12 @@ Instruction: Execute an "Intelligent Upsert (智能增删改)" on each lane's ba
     ? 'English usage, register, or expression gaps'
     : `${spec.transferLabel} errors`
   const supportLanguageRule = spec.supportLanguage
-    ? `OUT searches written in ${getNativeLanguage(spec.supportLanguage).name} are expression needs, not English grammar errors. Put them in recent exploration focus or recommendations; never invent an English error from them.`
+    ? `OUT searches written in ${spec.name} are expression needs, not English grammar errors. Put them in recent exploration focus or recommendations; never invent an English error from them.`
     : 'English-English mode has no non-English support language. Ignore non-English events completely and never infer a translation-transfer error.'
+
+  const ownLanguageException = spec.supportLanguage
+    ? ` — except OUT searches written in ${spec.name}, the learner's own language, which follow the rule for them below`
+    : ''
 
   const weaknessSchema = `{
       "id": "weakness_1",
@@ -198,7 +202,7 @@ Your task is to perform an "Intelligent Upsert (智能增删改)" on the baselin
 
 CRITICAL SCOPE & LANGUAGE FILTER:
 ${audienceScope}
-If any event is related to non-English learning languages (e.g. Japanese, Korean, French, etc.), COMPLETELY IGNORE IT and do NOT add it as a weakness pattern or recommendation.
+If any event is related to non-English learning languages (e.g. Japanese, Korean, French, etc.), COMPLETELY IGNORE IT and do NOT add it as a weakness pattern or recommendation${ownLanguageException}.
 ${langRule}
 ${PROVENANCE_LEGEND}
 CRITICAL EVIDENCE LANES — NEVER MIX THEM:

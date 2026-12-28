@@ -108,7 +108,7 @@ export interface DBService {
 两端适配器共同点：
 
 - 英汉 / 英越 / 英英三本库可各自缓存，按共享 `resolveDictionaryContext` 的结果路由。
-- `mainDictionary` 变化时 invalidate；单词/短语/句子的 Monolingual 开关只改变当前查询的有效目标，不需要卸载词库实例。
+- `mainDictionary` 或 `customNativeLanguage` 变化时 invalidate；自填母语的目标为 `null`：不加载词库，查词 / 联想为空，用户笔记与对话只存 localStorage；单词/短语/句子的 Monolingual 开关只改变当前查询的有效目标，不需要卸载词库实例。
 - in-flight / epoch / gate 防止换库竞态与双份大文件并行加载。
 - `warmupDictionary()` 在 settings hydration 后只预热当前一本。
 

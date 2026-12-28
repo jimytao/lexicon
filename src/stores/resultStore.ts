@@ -130,6 +130,8 @@ interface ResultStore {
   hasCombinedDraft: (query: string, tag?: SearchTag) => boolean
   /** Put an in-flight request back on screen (revisit). False when there is none. */
   showCombinedDraft: (query: string, tag: SearchTag, kind: DraftKind, route?: LearningRoute) => boolean
+  /** The language of a running request became clear, and with it the direction it is for. */
+  rerouteCombined: (requestId: number, route: LearningRoute) => void
   /** Apply the stage-1 skeleton as an early preview. Never writes to any cache. */
   applyQuerySkeleton: (requestId: number, skeleton: QuerySkeleton) => void
   /** Commit one half of a split word request; caches only once both halves land. */
@@ -340,6 +342,11 @@ export const useResultStore = create<ResultStore>()(
         activeId = d.id
         set(paintDraft(d, true))
         return true
+      },
+
+      rerouteCombined: (requestId, route) => {
+        const d = liveDraft(requestId)
+        if (d) d.route = route
       },
 
       applyQuerySkeleton: (requestId, skeleton) => {

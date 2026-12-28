@@ -214,8 +214,11 @@ describe('opening history replays the direction used then', () => {
     // The server render cannot re-render after a click, so this one checks the wiring.
     const app = readFileSync(join(__dirname, 'App.tsx'), 'utf8')
     const begin = app.slice(app.indexOf('function beginSearchRoute'), app.indexOf('// Appearance: class-based'))
-    expect(begin).toContain('setActiveLearningRoute(learningRoute)')
-    expect(app.match(/setActiveLearningRoute\(/g)).toHaveLength(1)
+    expect(begin).toContain('setActiveSearch({ word, route: learningRoute })')
+    expect(app.match(/setActiveSearch\(/g)).toHaveLength(1)
+    // …and is corrected, with a re-render, once the AI has told the language.
+    expect(app).toMatch(/ {2}useInputLanguageStore\(\)\s+const activeLearningRoute = settledRoute\(activeSearch\.word, activeSearch\.route,/)
+    expect(app.match(/learningRoute=\{activeLearningRoute\}/g)).toHaveLength(4)
   })
 
   it('T6 typing something else gives the button back', async () => {

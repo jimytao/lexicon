@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { migrateAppearance, type AppearanceMode } from '../services/appearance'
-import type { MainDictionary } from '../services/dictionaryContext'
+import { isMainDictionary, type MainDictionary } from '../services/dictionaryContext'
+import { cleanLanguageName } from '../services/languageNames'
 import type { LearningDirection } from '../types'
 import { useResultStore } from './resultStore'
 
@@ -218,6 +219,8 @@ interface SettingsStore {
   monolingualSentence: boolean
   /** Preferred bilingual dictionary. Monolingual switches may temporarily override it. */
   mainDictionary: MainDictionary
+  /** Native language typed by the user; used while mainDictionary is `other`. */
+  customNativeLanguage: string
   chatRichContextDefault: boolean
   pronunciationAccent: 'uk' | 'us'
   autoPlayPronunciation: boolean
@@ -251,6 +254,7 @@ interface SettingsStore {
   setMonolingualPhrase: (v: boolean) => void
   setMonolingualSentence: (v: boolean) => void
   setMainDictionary: (v: MainDictionary) => void
+  setCustomNativeLanguage: (v: string) => void
   setChatRichContextDefault: (v: boolean) => void
   setPronunciationAccent: (v: 'uk' | 'us') => void
   setAutoPlayPronunciation: (v: boolean) => void
@@ -261,7 +265,7 @@ interface SettingsStore {
 
 export const useSettingsStore = create<SettingsStore>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       aiProvider: '',
       aiEndpoint: import.meta.env.VITE_AI_ENDPOINT ?? '',
       aiModel: import.meta.env.VITE_AI_MODEL ?? 'gemini-2.0-flash',
@@ -288,6 +292,7 @@ export const useSettingsStore = create<SettingsStore>()(
       monolingualPhrase: false,
       monolingualSentence: false,
       mainDictionary: 'en-zh',
+      customNativeLanguage: '',
       chatRichContextDefault: false,
       pronunciationAccent: 'us',
       autoPlayPronunciation: false,
@@ -357,6 +362,13 @@ export const useSettingsStore = create<SettingsStore>()(
         useResultStore.getState().clearCacheOnly()
         useResultStore.getState().reset()
       },
+      setCustomNativeLanguage: (raw) => {
+        const customNativeLanguage = cleanLanguageName(raw)
+        if (customNativeLanguage === get().customNativeLanguage) return
+        set({ customNativeLanguage })
+        useResultStore.getState().clearCacheOnly()
+        useResultStore.getState().reset()
+      },
       setChatRichContextDefault: (chatRichContextDefault) => set({ chatRichContextDefault }),
       setPronunciationAccent: (pronunciationAccent) => set({ pronunciationAccent }),
       setAutoPlayPronunciation: (autoPlayPronunciation) => set({ autoPlayPronunciation }),
@@ -380,9 +392,7 @@ export const useSettingsStore = create<SettingsStore>()(
           autoSwitchDictionary: _legacyAutoSwitchDictionary,
           ...rest
         } = persistedState
-        const mainDictionary: MainDictionary = persistedState.mainDictionary === 'en-vi'
-          || persistedState.mainDictionary === 'en-en'
-          || persistedState.mainDictionary === 'en-zh'
+        const mainDictionary: MainDictionary = isMainDictionary(persistedState.mainDictionary)
           ? persistedState.mainDictionary
           : legacyActiveDictionary === 'lexicon_en.db'
             ? 'en-en'
@@ -391,6 +401,7 @@ export const useSettingsStore = create<SettingsStore>()(
           ...current,
           ...rest,
           mainDictionary,
+          customNativeLanguage: cleanLanguageName(persistedState.customNativeLanguage),
           defaultLearningDirection: persistedState.defaultLearningDirection === 'out' ? 'out' : 'in',
           appearance: migrateAppearance(persistedState.appearance, legacyDarkMode),
           modules: normalizeModules(persistedState.modules),

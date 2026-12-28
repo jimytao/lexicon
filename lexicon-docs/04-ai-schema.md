@@ -223,13 +223,17 @@ Analyze this word and return the JSON.`
 
 **一处决定，处处读取。** 所有面向学习者的 Prompt 的解释语言只由一条链路决定，任何 Prompt 构造函数都不得自行判断「是中文还是越南语」：
 
-1. `resolveDictionaryContext(query, settings)`（`src/services/dictionaryContext.ts`）：当前查询类型的 Monolingual 开关 **优先于** Main Dictionary → 得到 `explanationLanguage: 'zh' | 'vi' | 'en'`（单语言已折叠为 `'en'`，因此不再单独传 `isMono`）。
+1. `resolveDictionaryContext(query, settings)`（`src/services/dictionaryContext.ts`）：当前查询类型的 Monolingual 开关 **优先于** Main Dictionary → 得到 `explanationLanguage: 'zh' | 'vi' | 'en' | 'custom:…'`（单语言已折叠为 `'en'`，因此不再单独传 `isMono`）。
 2. `getNativeLanguage(code)` / `resolveNativeLanguage(query, settings)`（`src/services/nativeLanguage.ts`）：从注册表 `NATIVE_LANGUAGES` 取 `NativeLanguageSpec`（`name`、`audience`、`transferLabel`、`supportLanguage`、`dictionaryTarget`、`soundAlikeHint` 等）。
 3. 每个 Prompt 的字段说明都是**语言中立的英文模板**，用 `${spec.name}` 插入语言名（如 `1-3 sentences in ${L}`）；不再有 `isMono ? 英文 : 中文` 的双份描述。
 4. 每个 Prompt **末尾**统一追加 `buildNativeLanguageContract(spec)`：所有解释性文字必须用 `spec.name`；只有英文词条/表达本身、被引用的英文片段（如 `原文 -> 改正` 两侧）、英文例句、schema 枚举值保留英文；旧字段名 `zh` 填 `spec.name`。英英模式则为 English only + CEFR B1–B2。
 5. 输入方向（母语输入 / 英文输入 / 第三语言输入）统一由 `buildInputDirectionRule(spec, lang)` 生成。
 
-**新增一种语言**：在 `NATIVE_LANGUAGES` 加一条，并在 `dictionaryContext.ts` 的 `MAIN_DICTIONARY_LANGUAGE` 映射对应主词典即可，Prompt 代码无需改动。`nativeLanguage.test.ts` 锁定：所有构造函数以同一份契约结尾、vi/en Prompt 不含任何汉字、zh Prompt 不出现 Vietnamese、Prompt 源码中不得再出现 `isMono` / `explanationLanguage === 'vi'` 之类的语言分支。
+**自填母语**：`mainDictionary: 'other'` 时 `resolveCustomLanguage` 把用户填写的名称变成 `custom:<英文名>`，`getNativeLanguage` 为它生成同样结构的 spec。prompt 的 `lang` 一律来自 `promptInputLanguage(text, spec)`；输入为母语（`spec.reverseInput`）时，中文原有的反查英文规则对所有母语生效。见 `14-other-native-language.md`。
+
+**语言由 AI 判断**：文字本身分不清时（`needsLanguageCheck`），`resolveQuerySkeleton` 多要求一个 `inputLanguage`（语言英文名或 `unsure`），由 `parseInputLanguage` 校验；含糊或不合理的回答等于没有回答。判断与第一步的读法不同时，丢弃该次 anchor。见 `14` 第 8 节。
+
+**新增一种带词典的语言**：在 `NATIVE_LANGUAGES` 加一条，并在 `dictionaryContext.ts` 的 `MAIN_DICTIONARY_LANGUAGE` 映射对应主词典即可，Prompt 代码无需改动。`nativeLanguage.test.ts` 锁定：所有构造函数以同一份契约结尾、vi/en Prompt 不含任何汉字、zh Prompt 不出现 Vietnamese、Prompt 源码中不得再出现 `isMono` / `explanationLanguage === 'vi'` 之类的语言分支。
 
 > 例外：图片翻译（`aiImageTranslate*`）的目标语言由用户在嵌字页单独选择，不走此契约。
 
@@ -271,7 +275,7 @@ Analyze this word and return the JSON.`
 ### `aiFullLookup(word, isFull?, signal?, cognitive?)`
 词库缺失（或 Mode 3 全量）单词的 AI 生成。返回 `AiFullResult`。`cognitive: 'lookup' | 'core'` 决定 prompt 与缓存分轨。
 
-- AI 与本地 DB 共用 `resolveDictionaryContext(query, settings)`：当前查询类型的 Monolingual 开关优先，输出与词典均为英语；否则英汉→中文、英越→越南语、英英→英语。`resolveLearnerLanguagePolicy(query, settings)` 在同一份有效词典结果上进一步确定学习者身份：英汉=`zh`，英越=`vi`，英英=`en` 且没有第二辅助语言。AI 直接读取已 hydration 的实时 settings store，避免刚切换后继续使用旧持久化配置。
+- AI 与本地 DB 共用 `resolveDictionaryContext(query, settings)`：当前查询类型的 Monolingual 开关优先，输出与词典均为英语；否则英汉→中文、英越→越南语、英英→英语。`resolveLearnerLanguagePolicy(query, settings)` 在同一份有效词典结果上进一步确定学习者身份：英汉=`zh`，英越=`vi`，英英=`en` 且没有第二辅助语言，自填=`custom:<英文名>`。AI 直接读取已 hydration 的实时 settings store，避免刚切换后继续使用旧持久化配置。
 - 解析后整理头部字段（2026-12-21，`utils/aiTextFields.ts`）：单词结果 `pos` 为文字（列表用 `/` 连接，缺失或其他类型为空串）、`phonetic` 为文字、`correctForm` 为文字或删除；词组 / 句子结果只整理 `correctForm`。不改 prompt。
 - `aiFullLookup` / `aiPhraseQuery` 的内部 options 可携带提交瞬间的 `learningRoute`。UI 在发起搜索前冻结它，后续切换 IN / OUT 不得让在途请求重新读取可变方向；未显式传入时才兼容回退到当前 store。
 

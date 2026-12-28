@@ -2,6 +2,7 @@ import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from '@cap
 import { Preferences } from '@capacitor/preferences'
 import type { DBService } from './db'
 import {
+  NO_DATABASE_RUNNER,
   resolveDictionaryTarget,
   suggestWithRunner,
   lookupWithRunner,
@@ -16,7 +17,6 @@ import {
   getAllWordMemoriesWithRunner,
   type SqlRunner,
   type SqlValue,
-  type DictionaryTarget,
 } from './db.ops'
 import { useSettingsStore } from '../stores/settingsStore'
 
@@ -106,7 +106,7 @@ function invalidateEnVi() {
 }
 
 useSettingsStore.subscribe((state, prev) => {
-  if (state.mainDictionary === prev.mainDictionary) return
+  if (state.mainDictionary === prev.mainDictionary && state.customNativeLanguage === prev.customNativeLanguage) return
   invalidateEnZh()
   invalidateEnEn()
   invalidateEnVi()
@@ -347,70 +347,71 @@ async function getDbEnVi(): Promise<SQLiteDBConnection> {
   }
 }
 
-async function getTargetDb(queryText: string): Promise<SQLiteDBConnection> {
-  const target: DictionaryTarget = resolveDictionaryTarget(queryText)
+/** Null when the learner's language has no dictionary: nothing is loaded or downloaded. */
+async function getTargetDb(queryText: string): Promise<SQLiteDBConnection | null> {
+  const target = resolveDictionaryTarget(queryText)
+  if (!target) return null
   return target === 'enen' ? getDbEnEn() : target === 'envi' ? getDbEnVi() : getDbEnZh()
 }
 
-async function runnerForQuery(queryText: string): Promise<SqlRunner> {
-  return toRunner(await getTargetDb(queryText))
+async function runnerForQuery(queryText: string): Promise<SqlRunner | null> {
+  const db = await getTargetDb(queryText)
+  return db && toRunner(db)
+}
+
+async function memoryRunnerForQuery(queryText: string): Promise<SqlRunner> {
+  return await runnerForQuery(queryText) ?? NO_DATABASE_RUNNER
 }
 
 export async function warmupDictionary(): Promise<void> {
   await whenSettingsHydrated()
-  const settings = useSettingsStore.getState()
-  if (settings.monolingualWord || settings.mainDictionary === 'en-en') {
-    await getDbEnEn()
-  } else if (settings.mainDictionary === 'en-vi') {
-    await getDbEnVi()
-  } else {
-    await getDbEnZh()
-  }
+  // The dictionary a single word would use.
+  await getTargetDb('a')
 }
 
 export const nativeDB: DBService = {
   async suggest(prefix, limit = 20) {
     const runner = await runnerForQuery(prefix)
-    return suggestWithRunner(runner, prefix, limit)
+    return runner ? suggestWithRunner(runner, prefix, limit) : []
   },
 
   async lookup(word) {
     const runner = await runnerForQuery(word)
-    return lookupWithRunner(runner, word)
+    return runner && lookupWithRunner(runner, word)
   },
 
   async getRelatedPhrases(word, limit = 30) {
     const runner = await runnerForQuery(word)
-    return relatedPhrasesWithRunner(runner, word, limit)
+    return runner ? relatedPhrasesWithRunner(runner, word, limit) : []
   },
 
   async getUserWordMemory(word) {
-    const runner = await runnerForQuery(word)
+    const runner = await memoryRunnerForQuery(word)
     return getUserWordMemoryWithRunner(runner, word)
   },
 
   async saveUserWordNote(word, note) {
-    const runner = await runnerForQuery(word)
+    const runner = await memoryRunnerForQuery(word)
     return saveUserNoteWithRunner(runner, word, note)
   },
 
   async saveUserWordConversation(word, conversationsJson, cognitive) {
-    const runner = await runnerForQuery(word)
+    const runner = await memoryRunnerForQuery(word)
     return saveConversationWithRunner(runner, word, conversationsJson, cognitive)
   },
 
   async saveUserWordCoreConcept(word, coreConceptText) {
-    const runner = await runnerForQuery(word)
+    const runner = await memoryRunnerForQuery(word)
     return saveCoreConceptWithRunner(runner, word, coreConceptText)
   },
 
   async recordWordView(word) {
-    const runner = await runnerForQuery(word)
+    const runner = await memoryRunnerForQuery(word)
     return recordWordViewWithRunner(runner, word)
   },
 
   async getAllUserWordMemories() {
-    const runner = await runnerForQuery('a')
+    const runner = await memoryRunnerForQuery('a')
     return getAllWordMemoriesWithRunner(runner)
   },
 }

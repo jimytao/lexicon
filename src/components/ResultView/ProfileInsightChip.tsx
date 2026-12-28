@@ -46,12 +46,11 @@ interface ProfileInsightChipProps {
 export function ProfileInsightChip({ insight, dismissKey, routeQuery, learningRoute, direction, onOpen }: ProfileInsightChipProps) {
   const t = useT()
   const selectedDirection = useSearchStore(s => s.learningDirection)
-  const { mainDictionary, monolingualWord, monolingualPhrase, monolingualSentence } = useSettingsStore()
-  const dictionaryRouting = { mainDictionary, monolingualWord, monolingualPhrase, monolingualSentence }
+  const settings = useSettingsStore()
   const [dismissed, setDismissed] = useState(() => readDismissed().has(dismissKey))
 
   const text = insight?.trim()
-  const currentRoute = learningRoute ?? resolveLearningRoute(routeQuery || dismissKey, selectedDirection, dictionaryRouting)
+  const currentRoute = learningRoute ?? resolveLearningRoute(routeQuery || dismissKey, selectedDirection, settings)
   if (!text || !direction || direction !== currentRoute || dismissed) return null
 
   const handleDismiss = (e: React.MouseEvent) => {

@@ -9,6 +9,10 @@ vi.mock('../../stores/historyStore', () => {
     { word: 'alpha', lookupAiMode: null, coreAiMode: null, direction: 'in' },
     { word: 'bravo', lookupAiMode: null, coreAiMode: null, direction: 'out' },
     { word: 'legacy', lookupAiMode: null, coreAiMode: null },
+    // Saved before the tag followed the typed language (lexicon-docs/14, H2).
+    { word: '食べる', lookupAiMode: null, coreAiMode: null, direction: 'out' },
+    { word: '满足', lookupAiMode: null, coreAiMode: null, direction: 'in' },
+    { word: '委婉', lookupAiMode: null, coreAiMode: null },
   ]
   return { useHistoryStore: () => ({ words, remove: () => {}, clear: () => {} }) }
 })
@@ -24,7 +28,7 @@ let rows: Record<string, string>
 beforeEach(() => {
   const html = renderToStaticMarkup(createElement(HistoryList, { onSelect: () => {} }))
   rows = Object.fromEntries(
-    html.split('<li').slice(1).map((row) => [/alpha|bravo|legacy/.exec(row)?.[0] ?? '?', row]),
+    html.split('<li').slice(1).map((row) => [/alpha|bravo|legacy|食べる|满足|委婉/.exec(row)?.[0] ?? '?', row]),
   )
 })
 
@@ -41,5 +45,12 @@ describe('history list direction tag', () => {
   it('shows no mark on entries saved before directions were recorded', () => {
     expect(rows.legacy).toContain('legacy')
     expect(rows.legacy).not.toMatch(/>(IN|OUT)</)
+  })
+
+  it('H2 corrects tags saved by older versions: native is OUT, other languages have none', () => {
+    expect(rows['食べる']).not.toMatch(/>(IN|OUT)</)
+    expect(rows['满足']).toContain('>OUT<')
+    expect(rows['满足']).not.toContain('>IN<')
+    expect(rows['委婉']).not.toMatch(/>(IN|OUT)</)
   })
 })

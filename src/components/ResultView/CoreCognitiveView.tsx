@@ -21,7 +21,8 @@ import { PracticeSection } from './AiSection/PracticeSection'
 import { UsageScenesCard } from './AiSection/UsageScenesCard'
 import { SectionHeading } from './SectionHeading'
 import { MeaningList } from './InstantSection/MeaningList'
-import { detectLanguage } from '../../stores/searchStore'
+import { isReverseLookup } from '../../utils/inputLanguage'
+import { resolveNativeLanguage } from '../../services/dictionaryContext'
 
 interface CoreCognitiveViewProps {
   word: string
@@ -48,11 +49,12 @@ export function CoreCognitiveView({
   learningRoute,
 }: CoreCognitiveViewProps) {
   const t = useT()
-  const { coreModules = DEFAULT_CORE_MODULES } = useSettingsStore()
+  const settings = useSettingsStore()
+  const { coreModules = DEFAULT_CORE_MODULES } = settings
   const { repairCollocationNotes, repairConceptExamples } = useAiLookup()
   const repairKey = aiFullResult?.correctForm || dictWordResult?.word || word
-  const isChineseQuery = detectLanguage(word) === 'zh'
-  const zhCandidates = isChineseQuery ? (aiFullResult?.meanings ?? []) : []
+  // Native-language input lists English candidates (see isReverse in ai.ts).
+  const zhCandidates = isReverseLookup(word, resolveNativeLanguage(word, settings)) ? (aiFullResult?.meanings ?? []) : []
   const migratedMind = aiFullResult
     ? migrateNativeMindToCoreFields({
         coreConcept: aiFullResult.coreConcept,

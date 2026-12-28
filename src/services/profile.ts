@@ -8,9 +8,11 @@ import type {
   WeaknessPattern,
 } from '../types'
 import { useSettingsStore } from '../stores/settingsStore'
-import { detectLanguage, useSearchStore } from '../stores/searchStore'
+import { detectQueryType, useSearchStore } from '../stores/searchStore'
 import { DEFAULT_CONFIDENCE } from '../utils/profileHeat'
+import { classifyInput } from '../utils/inputLanguage'
 import { resolveLearningRoute } from '../utils/learningDirection'
+import { normalizeQuery } from '../utils/text'
 import {
   applyDiagnosticResult,
   buildDiagnosticPrompts,
@@ -19,7 +21,7 @@ import {
   selectDiagnosticSnapshot,
   type DiagnosticEvent,
 } from '../harness'
-import { learnerLanguagePolicyFor, resolveLearnerLanguagePolicy, type LearnerLanguagePolicy } from './dictionaryContext'
+import { learnerLanguagePolicyFor, resolveLearnerLanguagePolicy, resolveNativeLanguage, type LearnerLanguagePolicy } from './dictionaryContext'
 import { buildNativeLanguageContract, getNativeLanguage } from './nativeLanguage'
 import { chatCompletionRequest } from './aiRequest'
 import { requiresAiApiKey } from './aiConnection'
@@ -213,11 +215,40 @@ export function savePendingEvents(events: DiagnosticEvent[]): void {
 }
 
 export function clearPendingEvents(): void {
+  recentPhrases.clear()
   try {
     localStorage.removeItem(PENDING_EVENTS_KEY)
   } catch {
     /* ignore */
   }
+}
+
+/** ✨, Try Again or a second search within this time is the same act of looking a phrase up. */
+const REPEAT_WINDOW_MS = 10 * 60_000
+/** How much an event says about the learner; a phrase keeps only the most telling one. */
+const EVIDENCE_RANK = { lookup: 0, production: 1, sentence: 2 } as const
+type PhraseEvidence = keyof typeof EVIDENCE_RANK
+/** Kept apart from the pending list, which an analysis may empty between the two. */
+const recentPhrases = new Map<string, { id: string; at: number; type: PhraseEvidence }>()
+
+/** Queue an event, unless it only repeats a phrase just recorded. False when it was not added. */
+function queueEvidence(event: DiagnosticEvent & { type: PhraseEvidence }): boolean {
+  let events = getPendingEvents()
+  if (detectQueryType(event.wordOrContext) !== 'word') {
+    const now = Date.now()
+    for (const [key, { at }] of recentPhrases) if (now - at >= REPEAT_WINDOW_MS) recentPhrases.delete(key)
+    const key = JSON.stringify([normalizeQuery(event.wordOrContext), event.learningDirection, event.learnerLanguage])
+    const last = recentPhrases.get(key)
+    if (last) {
+      if (EVIDENCE_RANK[event.type] <= EVIDENCE_RANK[last.type]) return false
+      const others = events.filter((e) => e.id !== last.id)
+      if (last.type === 'lookup' && others.length < events.length) setUnprocessedCount(getUnprocessedCount() - 1)
+      events = others
+    }
+    recentPhrases.set(key, { id: event.id, at: now, type: event.type })
+  }
+  savePendingEvents([...events, event])
+  return true
 }
 
 /** Remove only events consumed by a successful diagnostic snapshot. */
@@ -446,8 +477,7 @@ export function recordLookupEvent(
   if (!isDiagnosticEnabled()) return
   if (route === 'irrelevant') return
 
-  const events = getPendingEvents()
-  events.push({
+  const added = queueEvidence({
     id: newEventId(),
     type: 'lookup',
     wordOrContext: word,
@@ -456,7 +486,7 @@ export function recordLookupEvent(
     learnerLanguage: resolveCurrentLearnerLanguage(word),
     timestamp: new Date().toISOString(),
   })
-  savePendingEvents(events)
+  if (!added) return
 
   const count = incrementUnprocessedCount()
   if (count >= LOOKUP_FLUSH_THRESHOLD) {
@@ -476,7 +506,8 @@ export function recordSentenceCorrectionEvent(
   // IN sentences are external learning material; support-language OUT queries are
   // expression needs. Both belong in the low-priority lookup stream, never in the
   // learner-writing correction stream.
-  if (route === 'in' || detectLanguage(original) !== 'en') {
+  const isEnglish = classifyInput(original, resolveNativeLanguage(original, useSettingsStore.getState())) === 'english'
+  if (route === 'in' || !isEnglish) {
     recordLookupEvent(original, undefined, route)
     return
   }
@@ -493,8 +524,7 @@ export function recordSentenceCorrectionEvent(
   if (!correction.trim()) return
   const changed = comparable(original) !== comparable(correction)
 
-  const events = getPendingEvents()
-  events.push({
+  const added = queueEvidence({
     id: newEventId(),
     type: changed ? 'sentence' : 'production',
     wordOrContext: original,
@@ -504,7 +534,7 @@ export function recordSentenceCorrectionEvent(
     learnerLanguage: resolveCurrentLearnerLanguage(original),
     timestamp: new Date().toISOString(),
   })
-  savePendingEvents(events)
+  if (!added) return
 
   if (changed) void flushPendingProfileDiagnostics('high_priority')
   else scheduleChatIdleFlush()

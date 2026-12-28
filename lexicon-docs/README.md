@@ -19,6 +19,7 @@
 | `11-multilingual-dictionary-roadmap.md` | 临时执行计划：英越词典 MVP、AI 语言联动与冲突审计 |
 | `12-learner-evidence-audit.md` | 2026-10-29 修复前基线、问题证据、气泡要求、执行 / 验收及 10-30 文档覆盖复核；附三库比对 JSON |
 | `13-history-direction-tag.md` | 历史记录的 IN / OUT 标记：需求日志、plan、测试设计与变异 / 蜕变验证结果（改方向或历史逻辑前先读） |
+| `14-other-native-language.md` | 自填母语与按输入语言决定标签：规则、plan、测试与变异结果 |
 | `CC-INSTRUCTIONS.md` | 历史初始化步骤档案 + 少量持续 Agent 指令 |
 | `scripts/check-doc-sync.sh` | 文档同步检查（开发文件变动是否漏更 docs） |
 

@@ -1,4 +1,4 @@
-import { detectLanguage } from '../stores/searchStore'
+import { isReverseLookup, needsLanguageCheck, promptInputLanguage } from '../utils/inputLanguage'
 import { tidyCorrectForm, tidyWordHead } from '../utils/aiTextFields'
 import {
   normalizeCoreModules,
@@ -12,6 +12,7 @@ import {
 } from '../stores/settingsStore'
 import {
   resolveDictionaryContext,
+  isMainDictionary,
   resolveLearnerLanguagePolicy,
   resolveNativeLanguage,
   type MainDictionary,
@@ -21,6 +22,8 @@ import {
   buildNativeLanguageContract,
   exampleGlossDesc,
   getNativeLanguage,
+  inputLanguageName,
+  promptInputLabel,
   type ExplanationLanguage,
   type NativeLanguageSpec,
 } from './nativeLanguage'
@@ -64,6 +67,7 @@ interface AiConfig {
   monolingualPhrase: boolean
   monolingualSentence: boolean
   mainDictionary: MainDictionary
+  customNativeLanguage: string
 }
 
 const DEFAULT_LOOKUP_MODULES: ModuleFlag[] = [
@@ -136,9 +140,8 @@ function getConfig(): AiConfig {
       monolingualWord: s.monolingualWord ?? false,
       monolingualPhrase: s.monolingualPhrase ?? false,
       monolingualSentence: s.monolingualSentence ?? false,
-      mainDictionary: s.mainDictionary === 'en-vi' || s.mainDictionary === 'en-en'
-        ? s.mainDictionary
-        : 'en-zh',
+      mainDictionary: isMainDictionary(s.mainDictionary) ? s.mainDictionary : 'en-zh',
+      customNativeLanguage: s.customNativeLanguage ?? '',
     }
   } catch {
     return {
@@ -156,6 +159,7 @@ function getConfig(): AiConfig {
       monolingualPhrase: false,
       monolingualSentence: false,
       mainDictionary: 'en-zh',
+      customNativeLanguage: '',
     }
   }
 }
@@ -189,11 +193,13 @@ export interface MeaningsAnchor {
   pos?: string
   phonetic?: string
   senses: Array<{ pos?: string; zh: string; en?: string; senseIndex: number }>
+  /** The AI's own words for the language of the input; only asked when the text does not show it. */
+  inputLanguage?: string
 }
 
-function buildZhCoreConceptMapRule(spec: NativeLanguageSpec): string {
-  return `\n- ZH-EN CONCEPT MAP MODE: The user typed Chinese and wants to feel how English carves up this concept. Do NOT silently pick one English word and explain only that one.
-- coreConcept: describe how English splits this Chinese concept into distinct senses, and what separates them.
+function buildReverseConceptMapRule(spec: NativeLanguageSpec): string {
+  return `\n- ${spec.senseLabel}-EN CONCEPT MAP MODE: The user typed ${spec.name} and wants to feel how English carves up this concept. Do NOT silently pick one English word and explain only that one.
+- coreConcept: describe how English splits this ${spec.name} concept into distinct senses, and what separates them.
 - synonyms: MUST list the 3-5 competing English candidates; each whenToUse states the exact situation a native reaches for it over the others.
 - wordChoiceContrast: contrast the candidates head to head (feel, register, who says it, what it implies).
 - meanings: the candidate English words, each with a ${spec.name} nuance note that separates it from its neighbours.`
@@ -356,7 +362,7 @@ Rules:
 
 /** Dictionary meanings line: the legacy `zh` field holds the active native language. */
 function formatSenseLine(m: { zh: string; en: string }, spec: NativeLanguageSpec): string {
-  return spec.isEnglish ? `EN: ${m.en || m.zh}` : `${spec.code.toUpperCase()}: ${m.zh} | EN: ${m.en}`
+  return spec.isEnglish ? `EN: ${m.en || m.zh}` : `${spec.senseLabel}: ${m.zh} | EN: ${m.en}`
 }
 
 function buildUserPrompt(word: string, meanings: Array<{ zh: string; en: string }>, includeExamples: boolean = false, spec: NativeLanguageSpec = getNativeLanguage('zh')): string {
@@ -646,9 +652,7 @@ export async function generateExercises(
     .map((m, i) => `${i + 1}. ${formatSenseLine(m, spec)}`)
     .join('\n')
 
-  const lang = detectLanguage(word)
-  const langNames: Record<string, string> = { en: 'English', zh: 'Chinese', ja: 'Japanese', ko: 'Korean' }
-  const langName = langNames[lang] || 'the target language'
+  const langName = inputLanguageName(spec, promptInputLanguage(word, spec)) ?? 'the target language'
 
   const userPrompt = `Target Word Language: ${langName}\nTarget Word/Phrase: ${word}\n\nMeanings:\n${meaningsText}\n\nGenerate exactly ${count} practice scenarios. Each scenario description MUST be written in ${spec.name}. The learner will write their response using the target word in ${langName}.`
   const cleaned = await callApi(getExercisesSystemPrompt(spec), userPrompt, signal)
@@ -729,9 +733,7 @@ export async function generateMeaningExercises(
     .map((m, i) => `${i + 1}. ${formatSenseLine(m, spec)}`)
     .join('\n')
 
-  const lang = detectLanguage(word)
-  const langNames: Record<string, string> = { en: 'English', zh: 'Chinese', ja: 'Japanese', ko: 'Korean' }
-  const langName = langNames[lang] || 'the target language'
+  const langName = inputLanguageName(spec, promptInputLanguage(word, spec)) ?? 'the target language'
 
   const userPrompt = `Language: ${langName}\nTarget Word/Phrase: ${word}\n\nMeanings:\n${meaningsText}\n\nGenerate exactly ${count} practical example sentences containing '${word}', each demonstrating one of its common meanings in context.`
   const cleaned = await callApi(MEANING_EXERCISES_SYSTEM_PROMPT + buildNativeLanguageContract(spec), userPrompt, signal)
@@ -808,7 +810,9 @@ function getFullLookupPrompt(
   const L = spec.name
   const isCore = cognitive === 'core'
   // The learner's own language is a source of expression needs, not "foreign" culture material.
-  const isForeign = lang !== 'en' && lang !== 'zh' && lang !== spec.code
+  const isForeign = lang !== 'en' && lang !== spec.reverseInput.code
+  const isReverse = lang === spec.reverseInput.code
+  const reverseName = spec.reverseInput.name
 
   const meaningsZhDescription = `${L} meaning with a short context prefix, e.g. '(of a goal) a feeling of satisfaction' (written in ${L})`
   const meaningsEnDescription = "English definition (or original language equivalent)"
@@ -827,11 +831,11 @@ function getFullLookupPrompt(
     }
   }
 
-  // Lookup: full meanings. Core EN: no wall. Core ZH reverse lookup: short English candidates.
+  // Lookup: full meanings. Core EN: no wall. Core reverse lookup: short English candidates.
   if (!isCore) {
     schema += `,\n  "meanings": [\n    {\n      "zh": "${meaningsZhDescription}",\n      "en": "${meaningsEnDescription}",\n      "pos": "specific part of speech",\n      "scene": {\n        "label": "${sceneLabel}",\n        "description": "${sceneDesc}"\n      },\n      "imageQuery": "a concrete English noun phrase for image search (3-6 English words, e.g. 'person running business in office')"\n    }\n  ]`
-  } else if (lang === 'zh') {
-    schema += `,\n  "meanings": [\n    {\n      "zh": "in ${L}, 1 sentence: how this English candidate differs in nuance from the Chinese input",\n      "en": "English candidate word/phrase",\n      "pos": "part of speech"\n    }\n  ]`
+  } else if (isReverse) {
+    schema += `,\n  "meanings": [\n    {\n      "zh": "in ${L}, 1 sentence: how this English candidate differs in nuance from the ${reverseName} input",\n      "en": "English candidate word/phrase",\n      "pos": "part of speech"\n    }\n  ]`
   } else {
     schema += `,\n  "meanings": []`
   }
@@ -903,7 +907,7 @@ function getFullLookupPrompt(
 
   let prompt = `${isForeign ? multiLangPrompt : basePrompt}
 
-Given an ${lang === 'en' ? 'English' : lang === 'ja' ? 'Japanese' : lang === 'ko' ? 'Korean' : 'foreign language'} word, provide a complete analysis${isCore ? ' with native-mind priority' : ' for understanding and memory'}.
+Given an ${promptInputLabel(spec, lang)} word, provide a complete analysis${isCore ? ' with native-mind priority' : ' for understanding and memory'}.
 
 Return ONLY a valid JSON object. No markdown code fences. No explanation. No preamble.
 
@@ -925,10 +929,10 @@ ${isEnabled('wordGraph') ? '- conceptGraph: REQUIRED. Examples MUST be { phrase,
 ${buildNativeSceneRules(spec)}
 - PRIORITY for Lookup: coreConcept > meanings/scenes > etymology > examples.`}
 - For abbreviations, explain what each letter stands for.
-- If the input is CHINESE:
+- If the input is ${reverseName.toUpperCase()}:
   - correctForm: provide the closest natural English word or short expression; do not force a culture-bound expression into one word.
   ${isCore ? '- meanings: REQUIRED short list of 2-5 English candidates (en=word, zh=nuance vs input). Not a full dictionary wall.' : '- meanings: provide 2-5 English alternatives with nuances.'}
-- If the input is a FOREIGN LANGUAGE (not English/Chinese):
+- If the input is a FOREIGN LANGUAGE (not English/${reverseName}):
   - PRIORITY: Provide deep cultural/subculture context in "culturalLore".
   - Explain the specific historical or social context behind the word.
   - For ACG (Anime/Comic/Games) or internet terms, specify the source and why it is popular.
@@ -949,8 +953,8 @@ ${isFull && isEnabled('synonyms') ? `- synonyms: 3-5 with tone + whenToUse; anto
 ${!isCore && isEnabled('examples') ? `- examples: 3-5 learner-friendly sentences.` : ''}
 - Keep everything concise.`
 
-  if (isCore && lang === 'zh' && !spec.isEnglish) {
-    prompt += buildZhCoreConceptMapRule(spec)
+  if (isCore && isReverse && !spec.isEnglish) {
+    prompt += buildReverseConceptMapRule(spec)
   }
   if (isFull && isEnabled('culture')) {
     if (isForeign) {
@@ -997,15 +1001,15 @@ export async function aiFullLookup(
   opts: { anchor?: MeaningsAnchor; webResults?: string; learningRoute?: LearningRoute } = {}
 ): Promise<AiFullResult> {
   const config = getConfig()
-  const lang = detectLanguage(word)
+  const spec = getLanguageSpec(word, config)
+  const lang = promptInputLanguage(word, spec)
   const learningRoute = opts.learningRoute ?? resolveCurrentLearningRoute(word)
   
   // When both halves run in parallel the caller does ONE shared web search and
   // passes it in; only fall back to our own when called standalone.
   const webResults = opts.webResults ?? await performWebSearch(word, signal)
   
-  const langNames: Record<string, string> = { en: 'English', zh: 'Chinese', ja: 'Japanese', ko: 'Korean' }
-  const langName = langNames[lang] || 'Foreign Language'
+  const langName = inputLanguageName(spec, lang) ?? 'Foreign Language'
 
   const activeModules = modulesForCognitive(config, cognitive)
   const dictionaryContext = resolveDictionaryContext(word, config)
@@ -1109,13 +1113,13 @@ export async function aiPhraseQuery(
   opts: { anchor?: MeaningsAnchor; webResults?: string; learningRoute?: LearningRoute } = {}
 ): Promise<PhraseResult> {
   const config = getConfig()
-  const lang = detectLanguage(phrase)
+  const spec = getLanguageSpec(phrase, config)
+  const lang = promptInputLanguage(phrase, spec)
   const learningRoute = opts.learningRoute ?? resolveCurrentLearningRoute(phrase)
 
   const webResults = opts.webResults ?? await performWebSearch(phrase, signal)
 
-  const langNames: Record<string, string> = { en: 'English', zh: 'Chinese', ja: 'Japanese', ko: 'Korean' }
-  const langName = langNames[lang] || 'Foreign Language'
+  const langName = inputLanguageName(spec, lang) ?? 'Foreign Language'
 
   const dictionaryContext = resolveDictionaryContext(phrase, config)
   const referenceIds = learningReferences(getProfile(), learningRoute, dictionaryContext.explanationLanguage)
@@ -1153,7 +1157,7 @@ export async function aiPhraseQuery(
     }
   }
   tidyCorrectForm(parsed)
-  // Only the learner's own English can be praised or blamed; a Chinese OUT query
+  // Only the learner's own English can be praised or blamed; a native-language OUT query
   // is an expression need and its correctForm is a translation.
   const learnerText = learningRoute === 'out' && lang === 'en' ? phrase : undefined
   return withCheckedInsight({ phrase, ...parsed }, {
@@ -1842,11 +1846,10 @@ export async function resolveQuerySkeleton(
   if (!config.apiKey && requiresAiApiKey(config.providerId)) throw new Error('API key not configured')
   if (!config.endpoint) throw new Error('AI endpoint not configured')
 
-  const lang = detectLanguage(query)
   const isSentence = queryType === 'sentence'
-  const isZhInput = lang === 'zh'
-
   const spec = getNativeLanguage(explanationLanguage)
+  const isReverse = isReverseLookup(query, spec)
+  const reverseName = spec.reverseInput.name
   const L = spec.name
   const roleDesc = `You are a professional English vocabulary analyst for ${spec.audience}.`
 
@@ -1856,7 +1859,7 @@ export async function resolveQuerySkeleton(
   "senses": [ { "senseIndex": 1, "zh": "faithful full ${L} translation", "en": "original or polished English text" } ]
 }`
     : `{
-  "correctForm": "the English headword being explained (fix typos; for Chinese input, the closest natural English word or short expression; culture-bound inputs may require a phrase)",
+  "correctForm": "the English headword being explained (fix typos; for ${reverseName} input, the closest natural English word or short expression; culture-bound inputs may require a phrase)",
   "pos": "primary part of speech",
   "phonetic": "IPA if English, else omit",
   "senses": [ { "senseIndex": 1, "pos": "n.", "zh": "core sense in ${L}", "en": "English gloss" } ]
@@ -1864,9 +1867,17 @@ export async function resolveQuerySkeleton(
 
   const senseRule = isSentence
     ? '- senses: EXACTLY 1 item, a faithful translation. Never summarize.'
-    : isZhInput
-      ? `- senses: 2-5 items. The user typed Chinese, so each sense is a DISTINCT English candidate for that concept, ordered best-first, with "en" = the English word and "zh" = the ${L} nuance that separates it from the others.`
+    : isReverse
+      ? `- senses: 2-5 items. The user typed ${reverseName}, so each sense is a DISTINCT English candidate for that concept, ordered best-first, with "en" = the English word and "zh" = the ${L} nuance that separates it from the others.`
       : '- senses: 1-4 primary dictionary senses, ordered by frequency.'
+
+  const asksLanguage = needsLanguageCheck(query, spec)
+  const languageRule = !asksLanguage ? '' : `
+- Also add the key "inputLanguage": the English name of the language the input is written in, or "unsure". Judge the input text alone and ignore the learner's native language here. ${
+    /\p{Script=Han}/u.test(query)
+      ? 'Answer "Chinese" or "Japanese" ONLY when you are certain: the wording is normal in that language and not used that way in the other. When both use the same written form as an ordinary expression (大丈夫, 学生), answer "unsure".'
+      : 'Answer "English" for anything used in English, including names, brands, abbreviations, slang, loanwords and misspellings. Name another language ONLY when you are certain the input is that language (typed without accents or romanised counts) and not English. When it is an ordinary word in both (chat, pain), answer "unsure".'
+  }`
 
   const systemPrompt = `${roleDesc}
 
@@ -1877,7 +1888,7 @@ ${shape}
 Rules:
 ${buildCultureAwareInputRule()}
 - correctForm is REQUIRED. It is the single thing every later pass must agree on.
-${senseRule}
+${senseRule}${languageRule}
 - Be terse. This is a routing decision, not the final answer.${buildNativeLanguageContract(spec)}`
 
   const userPrompt = `Input: "${query}"\n\nReturn the resolution JSON.`
@@ -1900,6 +1911,7 @@ ${senseRule}
       pos: typeof o.pos === 'string' ? o.pos : undefined,
       phonetic: typeof o.phonetic === 'string' ? o.phonetic : undefined,
       senses,
+      ...(typeof o.inputLanguage === 'string' && { inputLanguage: o.inputLanguage }),
     }
   }
 
@@ -1953,12 +1965,12 @@ export async function aiCombinedLookup(
   meaningsAnchor?: Array<{ pos?: string; zh: string; en?: string; senseIndex?: number }>
 ): Promise<CombinedAiResult> {
   const config = getConfig()
-  const lang = detectLanguage(word)
+  const spec = getLanguageSpec(word, config)
+  const lang = promptInputLanguage(word, spec)
 
   const webResults = await performWebSearch(word, signal)
 
-  const langNames: Record<string, string> = { en: 'English', zh: 'Chinese', ja: 'Japanese', ko: 'Korean' }
-  const langName = langNames[lang] || 'Foreign Language'
+  const langName = inputLanguageName(spec, lang) ?? 'Foreign Language'
 
   const dictionaryContext = resolveDictionaryContext(word, config)
   const prompt = buildCombinedWordPrompt({
@@ -1972,8 +1984,8 @@ export async function aiCombinedLookup(
     meaningsAnchor,
   })
 
-  const userMessage = lang === 'zh'
-    ? `The user typed Chinese: “${word}”\n\nFind the best English equivalent and return the combined JSON.`
+  const userMessage = lang === spec.reverseInput.code
+    ? `The user typed ${spec.reverseInput.name}: “${word}”\n\nFind the best English equivalent and return the combined JSON.`
     : `${langName}: ${word}\n\nAnalyze and return the combined JSON.`
 
   const cleaned = await callApi(prompt, userMessage, signal)
@@ -2001,12 +2013,12 @@ export async function aiCombinedPhraseQuery(
   meaningsAnchor?: Array<{ pos?: string; zh: string; en?: string; senseIndex?: number }>
 ): Promise<CombinedPhraseResult> {
   const config = getConfig()
-  const lang = detectLanguage(phrase)
+  const spec = getLanguageSpec(phrase, config)
+  const lang = promptInputLanguage(phrase, spec)
 
   const webResults = await performWebSearch(phrase, signal)
 
-  const langNames: Record<string, string> = { en: 'English', zh: 'Chinese', ja: 'Japanese', ko: 'Korean' }
-  const langName = langNames[lang] || 'Foreign Language'
+  const langName = inputLanguageName(spec, lang) ?? 'Foreign Language'
 
   const dictionaryContext = resolveDictionaryContext(phrase, config)
   const qType = dictionaryContext.queryType
@@ -2025,8 +2037,8 @@ export async function aiCombinedPhraseQuery(
     explanationLanguage: dictionaryContext.explanationLanguage,
   })
 
-  const userMessage = lang === 'zh'
-    ? `The user typed Chinese: “${phrase}”\n\nProvide English translation + combined JSON.`
+  const userMessage = lang === spec.reverseInput.code
+    ? `The user typed ${spec.reverseInput.name}: “${phrase}”\n\nProvide English translation + combined JSON.`
     : `${langName}: ${phrase}\n\nAnalyze and return the combined JSON.`
 
   const cleaned = await callApi(prompt, userMessage, signal)

@@ -2,22 +2,36 @@ import { detectQueryType } from '../stores/searchStore'
 import type { QueryType } from '../types'
 import {
   getNativeLanguage,
+  resolveCustomLanguage,
   type DictionaryTarget,
   type ExplanationLanguage,
   type NativeLanguageSpec,
 } from './nativeLanguage'
 
-export type MainDictionary = 'en-zh' | 'en-vi' | 'en-en'
+/** `other` = no dictionary file; the native language is the one the user typed. */
+export type MainDictionary = 'en-zh' | 'en-vi' | 'en-en' | 'other'
 export type { DictionaryTarget, ExplanationLanguage }
 
-const MAIN_DICTIONARY_LANGUAGE: Record<MainDictionary, ExplanationLanguage> = {
+const MAIN_DICTIONARY_LANGUAGE: Record<Exclude<MainDictionary, 'other'>, ExplanationLanguage> = {
   'en-zh': 'zh',
   'en-vi': 'vi',
   'en-en': 'en',
 }
 
+export function isMainDictionary(value: unknown): value is MainDictionary {
+  return value === 'other' || Object.keys(MAIN_DICTIONARY_LANGUAGE).includes(String(value))
+}
+
+function mainLanguage({ mainDictionary, customNativeLanguage }: DictionaryRoutingSettings): ExplanationLanguage {
+  // Nothing typed yet: English explanations are the only ones certain to be readable.
+  if (mainDictionary === 'other') return resolveCustomLanguage(customNativeLanguage) ?? 'en'
+  return MAIN_DICTIONARY_LANGUAGE[mainDictionary] ?? 'zh'
+}
+
 export interface DictionaryRoutingSettings {
   mainDictionary: MainDictionary
+  /** Used only while mainDictionary is `other`. */
+  customNativeLanguage: string
   monolingualWord: boolean
   monolingualPhrase: boolean
   monolingualSentence: boolean
@@ -25,17 +39,17 @@ export interface DictionaryRoutingSettings {
 
 export interface DictionaryContext {
   queryType: QueryType
-  dictionaryTarget: DictionaryTarget
+  dictionaryTarget: DictionaryTarget | null
   explanationLanguage: ExplanationLanguage
   isMonolingual: boolean
 }
 
 export interface LearnerLanguagePolicy {
   nativeLanguage: ExplanationLanguage
-  /** Non-English language eligible for manual IN/OUT evidence. English-English has none. */
-  supportLanguage: 'zh' | 'vi' | null
+  /** Non-English language whose input is an OUT expression need. English-English has none. */
+  supportLanguage: Exclude<ExplanationLanguage, 'en'> | null
   profileLanguage: ExplanationLanguage
-  dictionaryTarget: DictionaryTarget
+  dictionaryTarget: DictionaryTarget | null
   isMonolingual: boolean
 }
 
@@ -51,9 +65,7 @@ export function resolveDictionaryContext(
       ? settings.monolingualPhrase
       : settings.monolingualWord
   // Monolingual switch beats the main dictionary.
-  const language = monolingualOverride
-    ? 'en'
-    : MAIN_DICTIONARY_LANGUAGE[settings.mainDictionary] ?? 'zh'
+  const language = monolingualOverride ? 'en' : mainLanguage(settings)
   const spec = getNativeLanguage(language)
 
   return {

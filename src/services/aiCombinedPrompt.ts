@@ -4,7 +4,7 @@
  * Architecture: The AI receives one prompt and returns JSON with two top-level
  * keys: "lookup" (understand-mode data) and "core" (native-mind data).
  * This guarantees natural context linkage between the two views and fixes
- * Chinese input by making the translation intent unambiguous.
+ * native-language input by making the translation intent unambiguous.
  *
  * Schema: { "lookup": { ...AiFullResult fields }, "core": { ...AiFullResult fields } }
  *
@@ -18,6 +18,7 @@ import {
   buildNativeLanguageContract,
   exampleGlossDesc,
   getNativeLanguage,
+  inputLanguageName,
   type ExplanationLanguage,
 } from './nativeLanguage'
 
@@ -64,14 +65,15 @@ export function buildCombinedWordPrompt({
 }: CombinedPromptOptions): string {
   const spec = getNativeLanguage(explanationLanguage)
   const L = spec.name
-  const isZh = lang === 'zh'
-  const isForeign = lang !== 'en' && lang !== 'zh' && lang !== spec.code
+  const isReverse = lang === spec.reverseInput.code
+  const reverseName = spec.reverseInput.name
+  const isForeign = lang !== 'en' && !isReverse
 
   // ── LOOKUP schema ─────────────────────────────────────────────────────────
-  const lookupMeaningsDesc = isZh
-    ? `in ${L}, 1 sentence: how this English candidate differs in nuance from the Chinese input`
+  const lookupMeaningsDesc = isReverse
+    ? `in ${L}, 1 sentence: how this English candidate differs in nuance from the ${reverseName} input`
     : `LEXICAL ${L} gloss: ${L} equivalents + one short sense nucleus, e.g. self-conscious -> 'self-aware; uneasy about how one appears — overly aware of oneself' (written in ${L}). No scene prose.`
-  const lookupEnDesc = isZh ? 'English candidate word/phrase' : (spec.isEnglish ? 'English sense paraphrase (lexical, not a scene essay)' : 'English definition (lexical)')
+  const lookupEnDesc = isReverse ? 'English candidate word/phrase' : (spec.isEnglish ? 'English sense paraphrase (lexical, not a scene essay)' : 'English definition (lexical)')
   const sceneLabel = `short ${L} context tag (2-4 words)`
   const sceneDesc = buildNativeSceneDescription(spec)
 
@@ -83,8 +85,8 @@ export function buildCombinedWordPrompt({
       "explanation": "1 short sentence in ${L} unifying the main senses for memory (light)"
     }`
 
-  if (isZh) {
-    // Chinese reverse lookup: short English candidates only
+  if (isReverse) {
+    // Reverse lookup: short English candidates only
     lookupSchema += `,
     "meanings": [{ "zh": "${lookupMeaningsDesc}", "en": "${lookupEnDesc}", "pos": "part of speech" }]`
   } else {
@@ -100,7 +102,7 @@ export function buildCombinedWordPrompt({
     ]`
   }
 
-  if (isFull && mod(lookupModules, 'etymology') && !isZh) {
+  if (isFull && mod(lookupModules, 'etymology') && !isReverse) {
     lookupSchema += `,
     "etymology": {
       "parts": [{ "segment": "morpheme", "meaning": "meaning in ${L}", "sourceForm": "original Latin/Greek root", "anchor": "common word with same root", "anchorNote": "1 sentence in ${L}: how this anchor word embodies the root meaning" }],
@@ -115,7 +117,7 @@ export function buildCombinedWordPrompt({
     "antonyms": [{ "word": "antonym", "distinction": "in ${L}: nuance vs the headword" }]`
   }
 
-  if (mod(lookupModules, 'examples') && !isZh) {
+  if (mod(lookupModules, 'examples') && !isReverse) {
     if (isForeign && triLingual) {
       lookupSchema += `,
     "examples": [{ "original": "Example in target language", "en": "English translation", "zh": "${L} translation" }]`
@@ -137,10 +139,10 @@ export function buildCombinedWordPrompt({
       "emotionalTone": "1 short line in ${L}: emotional tone when natives use this word"
     }`
 
-  if (isZh) {
-    // Chinese → Core shows the best English match with native-mind analysis
+  if (isReverse) {
+    // Native language → Core shows the best English match with native-mind analysis
     coreSchema += `,
-    "meanings": [{ "zh": "in ${L}, 1 sentence: how this English candidate differs in nuance from the Chinese input", "en": "best English word/phrase", "pos": "part of speech" }]`
+    "meanings": [{ "zh": "in ${L}, 1 sentence: how this English candidate differs in nuance from the ${reverseName} input", "en": "best English word/phrase", "pos": "part of speech" }]`
   } else {
     coreSchema += `,
     "meanings": []`
@@ -196,15 +198,15 @@ export function buildCombinedWordPrompt({
   }
 
   // ── Full prompt ───────────────────────────────────────────────────────────
-  const langLabel = lang === 'en' ? 'English' : lang === 'zh' ? 'Chinese' : lang === 'ja' ? 'Japanese' : lang === 'ko' ? 'Korean' : 'foreign language'
+  const langLabel = inputLanguageName(spec, lang) ?? 'foreign language'
 
   const roleIntro = `You are an expert English learning coach for ${spec.audience}. You combine a clear vocabulary analyst (for understanding) and a native-speaker cognitive coach (for using). Return analysis in TWO complementary sections.`
 
-  const chineseInputRule = isZh ? `
-CRITICAL — CHINESE INPUT RULE (read this first):
-The user typed Chinese. This is a Chinese→English translation request from an English learner.
-- They want to FIND and LEARN the natural English word/phrase for this Chinese concept.
-- Do NOT analyze the Chinese word itself.
+  const reverseInputRule = isReverse ? `
+CRITICAL — ${reverseName.toUpperCase()} INPUT RULE (read this first):
+The user typed ${reverseName}. This is a ${reverseName}→English translation request from an English learner.
+- They want to FIND and LEARN the natural English word/phrase for this ${reverseName} concept.
+- Do NOT analyze the ${reverseName} word itself.
 - lookup.correctForm: the best single English word/phrase equivalent.
 - core.correctForm: same as lookup.correctForm (the English word).
 - lookup.meanings: 2-5 English candidates with nuance notes in ${L}.
@@ -236,9 +238,9 @@ The JSON must follow this exact schema:
 
 Rules:
 ${buildInputDirectionRule(spec, lang)}
-- lookup.scene is REQUIRED for every lookup meaning when the input is not Chinese.
-${!isZh ? buildNativeSceneRules(spec) : ''}
-${chineseInputRule}
+- lookup.scene is REQUIRED for every lookup meaning when the input is not ${reverseName}.
+${!isReverse ? buildNativeSceneRules(spec) : ''}
+${reverseInputRule}
 - BOTH sections share the same input word — they are two perspectives on the SAME word.
 - lookup = "understand & remember": focus on lexical meanings (gloss first), etymology, examples, light core concept.
 - lookup.meanings: MUST be dictionary-style glosses (equivalents + short sense), NOT scene essays. Scenes belong in meanings[].scene.
@@ -254,9 +256,9 @@ ${wantChunks ? `- core.collocations.chunks: 4-6 COMMON PREPOSITIONAL phrases ONL
 ${wantCollocations ? `- core.collocations.collocations: 4-6 OTHER common phrases (no prep focus).` : ''}
 ${isFull && mod(coreModules, 'usageScenes') ? '- core.usageScenes: 3-5 native usage scenes — not a translation example wall.' : ''}
 ${wantCoreSynonyms ? '- core.synonyms: 3-5 with tone + whenToUse (include when HEADWORD is better); antonyms: 3-5.' : ''}
-${isFull && mod(lookupModules, 'etymology') && !isZh ? `- lookup.etymology.parts: cover ALL meaningful morphemes. For ROOT morphemes fill sourceForm, anchor, anchorNote.` : ''}
+${isFull && mod(lookupModules, 'etymology') && !isReverse ? `- lookup.etymology.parts: cover ALL meaningful morphemes. For ROOT morphemes fill sourceForm, anchor, anchorNote.` : ''}
 ${isFull && mod(lookupModules, 'synonyms') ? '- lookup.synonyms: 3-5 with tone + whenToUse; antonyms: 3-5.' : ''}
-${mod(lookupModules, 'examples') && !isZh ? '- lookup.examples: 3-5 learner-friendly sentences.' : ''}
+${mod(lookupModules, 'examples') && !isReverse ? '- lookup.examples: 3-5 learner-friendly sentences.' : ''}
 ${isForeign ? '- For foreign language input: prioritize culturalLore in core section with deep subculture/ACG context.' : ''}
 - Keep everything concise. Never output anything outside the JSON object.${buildNativeLanguageContract(spec)}`
 
@@ -277,8 +279,9 @@ export function buildCombinedPhrasePrompt({
 }: CombinedPhrasePromptOptions): string {
   const spec = getNativeLanguage(explanationLanguage)
   const L = spec.name
-  const isZh = lang === 'zh'
-  const isForeign = lang !== 'en' && lang !== 'zh' && lang !== spec.code
+  const isReverse = lang === spec.reverseInput.code
+  const reverseName = spec.reverseInput.name
+  const isForeign = lang !== 'en' && !isReverse
   const isShortPhrase = queryType === 'phrase'
   const wantUsage = mod(coreModules, 'usageScenes') || !isShortPhrase
 
@@ -339,14 +342,14 @@ export function buildCombinedPhrasePrompt({
     "emotionalTone": "1 short line in ${L}: emotional / social stance when using this expression"`
 
   // ── Full prompt ───────────────────────────────────────────────────────────
-  const langLabel = lang === 'en' ? 'English' : lang === 'zh' ? 'Chinese' : lang === 'ja' ? 'Japanese' : lang === 'ko' ? 'Korean' : 'foreign language'
+  const langLabel = inputLanguageName(spec, lang) ?? 'foreign language'
 
   const roleIntro = `You are an expert English learning coach for ${spec.audience}, analyzing phrases/sentences. Return TWO complementary views in one JSON: Lookup (understanding) and Core (native usage).`
 
-  const chineseInputRule = isZh ? `
-CRITICAL — CHINESE INPUT RULE:
-The user typed Chinese. This is a Chinese→English learning request.
-- correctForm (in BOTH lookup and core): the most accurate English translation of the full Chinese input.
+  const reverseInputRule = isReverse ? `
+CRITICAL — ${reverseName.toUpperCase()} INPUT RULE:
+The user typed ${reverseName}. This is a ${reverseName}→English learning request.
+- correctForm (in BOTH lookup and core): the most accurate English translation of the full ${reverseName} input.
 - nativeForm: an elevated, highly idiomatic native English translation.
 - correctionNote: omit (this is translation, not correction).
 - lookup: provide usage context and scenes for the translated expression.
@@ -378,7 +381,7 @@ The JSON must follow this exact schema:
 
 Rules:
 ${buildInputDirectionRule(spec, lang)}
-${chineseInputRule}
+${reverseInputRule}
 - Both sections analyze the SAME input from different angles.
 - lookup = understanding + practical usage context.
 - core = native communicative intent, emotional feel, when/why to choose this expression.

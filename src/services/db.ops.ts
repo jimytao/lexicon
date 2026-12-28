@@ -8,6 +8,7 @@ import {
 } from '../utils/aiConversations'
 import { useSettingsStore } from '../stores/settingsStore'
 import { resolveDictionaryContext, type DictionaryTarget } from './dictionaryContext'
+import { reverseMatches } from './reverseLookup'
 
 export type SqlValue = string | number | null | Uint8Array
 export type { DictionaryTarget } from './dictionaryContext'
@@ -285,8 +286,11 @@ export async function getAllWordMemoriesWithRunner(
 }
 
 
-/** Route query text to bilingual vs monolingual dictionary (shared by web + native). */
-export function resolveDictionaryTarget(queryText: string): DictionaryTarget {
+/** Stands in when no dictionary is open: notes, chats and view counts live in localStorage alone. */
+export const NO_DATABASE_RUNNER: SqlRunner = { exec: async () => [] }
+
+/** Route query text to its dictionary, or null when the learner's language has none (shared by web + native). */
+export function resolveDictionaryTarget(queryText: string): DictionaryTarget | null {
   return resolveDictionaryContext(queryText, useSettingsStore.getState()).dictionaryTarget
 }
 
@@ -302,16 +306,7 @@ export async function suggestWithRunner(
     const isChinese = /[\u4e00-\u9fa5]/.test(lp)
 
     if (isChinese) {
-      const results = await runner.exec(
-        `SELECT word, zh_brief FROM suggest
-         WHERE zh_brief LIKE ?
-         ORDER BY length(zh_brief), word LIMIT ?`,
-        [`%${lp}%`, limit]
-      )
-      return results.map((row) => ({
-        word: row.word as string,
-        zhBrief: row.zh_brief as string,
-      }))
+      return (await reverseMatches(runner, lp)).slice(0, limit).map(({ word, zh }) => ({ word, zhBrief: zh }))
     }
 
     if (!hasSpace) {
@@ -441,13 +436,10 @@ export async function lookupWithRunner(
 
     const isChinese = /[\u4e00-\u9fa5]/.test(lw)
     if (isChinese) {
-      const reverseRes = await runner.exec(
-        `SELECT word FROM suggest WHERE zh_brief LIKE ? LIMIT 1`,
-        [`%${lw}%`]
-      )
-      const mapped = reverseRes[0]?.word
-      if (typeof mapped === 'string') {
-        result = await performLookup(mapped)
+      // Only a meaning that is the text itself; a word that merely mentions it would be a wrong answer.
+      const mapped = (await reverseMatches(runner, lw)).find((match) => match.exact)
+      if (mapped) {
+        result = await performLookup(mapped.word)
         if (result) return result
       }
     }

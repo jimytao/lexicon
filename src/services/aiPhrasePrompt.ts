@@ -14,6 +14,7 @@ import {
   buildNativeLanguageContract,
   exampleGlossDesc,
   getNativeLanguage,
+  promptInputLabel,
   type ExplanationLanguage,
 } from './nativeLanguage'
 import type { MeaningsAnchor } from './ai'
@@ -62,7 +63,8 @@ export function buildPhrasePromptParts({
   const isShortPhrase = queryType === 'phrase'
   const wantUsage = !isCore || isEnabled('usageScenes')
   // The learner's own language is a source of expression needs, not "foreign" culture material.
-  const isForeign = lang !== 'en' && lang !== 'zh' && lang !== spec.code
+  const isForeign = lang !== 'en' && lang !== spec.reverseInput.code
+  const reverseName = spec.reverseInput.name
 
   const meaningDesc = isShortPhrase
     ? `LEXICAL ${L} gloss only: ${L} equivalents + one short sense nucleus, shaped like 'equivalent; equivalent — short sense nucleus' (e.g. self-conscious -> 'self-aware; uneasy about appearance — overly aware of how others see oneself', written in ${L}). Answer only what it means. FORBID origin, register, slang geography, when-to-use essays, or native-mind scenes.`
@@ -152,7 +154,7 @@ export function buildPhrasePromptParts({
 
   let prompt = `${isForeign ? multiLangPrompt : basePrompt}
 
-Given an ${lang === 'en' ? 'English' : lang === 'ja' ? 'Japanese' : lang === 'ko' ? 'Korean' : 'foreign language'} phrase or sentence, provide a complete analysis${isCore ? ' with native-mind priority' : ''}.
+Given an ${promptInputLabel(spec, lang)} phrase or sentence, provide a complete analysis${isCore ? ' with native-mind priority' : ''}.
 
 Return ONLY a valid JSON object. No markdown code fences. No explanation. No preamble.
 
@@ -171,12 +173,12 @@ ${isCore ? `- Do NOT invent nativeMindModel (legacy). Fill feelAnchor + emotiona
 - Do NOT invent wordChoiceContrast.
 - PRIORITY order for Pure Core: feelAnchor/emotionalTone > unnaturalMindModel (if any)${wantUsage ? ' > usageIntro/usageScenes' : ''} > meaning (lexical gloss still required and accurate).
 ${wantUsage ? '- usageScenes in Core mode must emphasize native communicative intent (what job the phrase does), not just textbook situations.' : '- usageIntro/usageScenes omitted (module off) — do not invent those fields.'}` : `- Focus on clear lexical meaning, practical usage scenes, and correction quality. nativeMindModel / wordChoiceContrast are NOT required for Lookup mode.`}
-- If input is CHINESE (targeting English):
-  - correctForm: the most natural, complete English translation of the full input — do NOT omit any part of the Chinese.
+- If input is ${reverseName.toUpperCase()} (targeting English):
+  - correctForm: the most natural, complete English translation of the full input — do NOT omit any part of the ${reverseName}.
   - correctionNote: omit (translation, not correction).
 ${wantUsage ? '  - usageIntro/usageScenes: explain when to use this translation vs others.' : ''}
-${isCore ? '  - feelAnchor/emotionalTone: how an English native would feel/stance the translated expression.\n  - unnaturalMindModel: if a literal Chinese-style English would be tempting, contrast that transfer error with the native concept.' : ''}
-- If input is a FOREIGN LANGUAGE (not English/Chinese):
+${isCore ? `  - feelAnchor/emotionalTone: how an English native would feel/stance the translated expression.\n  - unnaturalMindModel: if a literal ${reverseName}-style English would be tempting, contrast that transfer error with the native concept.` : ''}
+- If input is a FOREIGN LANGUAGE (not English/${reverseName}):
   - meaning: accurate and natural translation (gloss / full translation by query length — still FIELD OWNERSHIP).
 ${wantUsage ? '  - usageIntro/usageScenes: explain the specific feeling or tone of the original expression.' : ''}
   - culturalLore: PRIORITY: Provide deep cultural/subculture context. Specify historical origins or social context if applicable.

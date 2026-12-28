@@ -33,6 +33,8 @@ import { SETTINGS_CHOICE_ROW_LAYOUT } from '../../utils/settingsChoiceRowLayout'
 import { Accordion } from './Accordion'
 import { ProfileModal } from './ProfileModal'
 import { DictionaryStorageRow } from './DictionaryStorageRow'
+import { NativeLanguageInput } from './NativeLanguageInput'
+import type { MainDictionary } from '../../services/dictionaryContext'
 import { SelectionButtonRow } from './SelectionButtonRow'
 import { resetProfile } from '../../services/profile'
 
@@ -222,6 +224,7 @@ export function SettingsView() {
     monolingualPhrase, setMonolingualPhrase,
     monolingualSentence, setMonolingualSentence,
     mainDictionary, setMainDictionary,
+    customNativeLanguage, setCustomNativeLanguage,
     chatRichContextDefault, setChatRichContextDefault,
     pronunciationAccent, setPronunciationAccent,
     autoPlayPronunciation, setAutoPlayPronunciation,
@@ -793,14 +796,18 @@ export function SettingsView() {
                 <span className="text-xs font-medium text-foreground shrink-0">{t('settings.mainDictionary')}</span>
                 <select
                   value={mainDictionary}
-                  onChange={(e) => setMainDictionary(e.target.value as 'en-zh' | 'en-vi' | 'en-en')}
+                  onChange={(e) => setMainDictionary(e.target.value as MainDictionary)}
                   className="min-w-0 max-w-[11.5rem] shrink text-xs border border-border rounded-xl px-2.5 py-1 outline-none focus:border-accent bg-background text-foreground overflow-hidden whitespace-nowrap text-ellipsis"
                 >
                   <option value="en-zh">{t('settings.dictEnZh')}</option>
                   <option value="en-vi">{t('settings.dictEnVi')}</option>
                   <option value="en-en">{t('settings.dictEnEn')}</option>
+                  <option value="other">{t('settings.dictOther')}</option>
                 </select>
               </div>
+              {mainDictionary === 'other' && (
+                <NativeLanguageInput value={customNativeLanguage} onCommit={setCustomNativeLanguage} />
+              )}
             </div>
 
             <RowDivider />

@@ -2,7 +2,10 @@ import { useState } from 'react'
 import { useHistoryStore } from '../../stores/historyStore'
 import { useResultStore } from '../../stores/resultStore'
 import { useChatStore } from '../../stores/chatStore'
+import { useSettingsStore } from '../../stores/settingsStore'
+import { useInputLanguageStore } from '../../stores/inputLanguageStore'
 import { useT } from '../../i18n'
+import { directionLock, historyTag } from '../../utils/learningDirection'
 import { hasLookupCacheEntry, hasCoreCacheEntry } from '../../utils/text'
 
 interface HistoryListProps {
@@ -40,6 +43,8 @@ export function HistoryList({ onSelect }: HistoryListProps) {
   const t = useT()
   const { words, remove, clear } = useHistoryStore()
   const { aiCache, aiFullCache, phraseCache, evictCacheEntry } = useResultStore()
+  const settings = useSettingsStore()
+  useInputLanguageStore() // the AI may tell the language of a listed entry
   const [expandedWords, setExpandedWords] = useState<Set<string>>(() => new Set())
 
   if (words.length === 0) return null
@@ -77,6 +82,8 @@ export function HistoryList({ onSelect }: HistoryListProps) {
           const coreCached = hasCoreCacheEntry(word, aiFullCache, phraseCache)
           const lookupIntent = entry.lookupAiMode != null
           const coreIntent = entry.coreAiMode != null
+          // Tags saved before they followed the typed language are corrected on display.
+          const direction = entry.direction && historyTag(directionLock(word, settings) ?? entry.direction)
 
           return (
             <li key={word} className="flex items-start group min-w-0">
@@ -91,12 +98,12 @@ export function HistoryList({ onSelect }: HistoryListProps) {
                 <span className={`text-sm font-medium text-foreground min-w-0 flex-1 ${isExpanded ? 'whitespace-normal break-words' : 'truncate'}`}>
                   {word}
                 </span>
-                {entry.direction && (
+                {direction && (
                   <span
                     className="w-6 shrink-0 mt-0.5 text-right text-[9px] font-bold leading-4 tracking-wide text-foreground-muted/70"
-                    title={t(entry.direction === 'in' ? 'history.directionIn' : 'history.directionOut')}
+                    title={t(direction === 'in' ? 'history.directionIn' : 'history.directionOut')}
                   >
-                    {entry.direction === 'in' ? 'IN' : 'OUT'}
+                    {direction === 'in' ? 'IN' : 'OUT'}
                   </span>
                 )}
                 <span className="flex items-center gap-1.5 shrink-0" aria-label={t('history.tracks')}>

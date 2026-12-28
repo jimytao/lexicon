@@ -3,12 +3,14 @@ import { useSearchStore } from '../../stores/searchStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useHistoryStore } from '../../stores/historyStore'
 import { useResultStore } from '../../stores/resultStore'
+import { useInputLanguageStore } from '../../stores/inputLanguageStore'
 import { SuggestList } from '../SuggestList'
 import { HistoryList } from './HistoryList'
 import type { SuggestItem } from '../../types'
 import { normalizeQuery, hasAnyAiCacheEntry } from '../../utils/text'
 import { createCancelableDelay } from '../../utils/cancelableDelay'
 import { useComposerFlowLayout } from '../../hooks/useComposerFlowLayout'
+import { directionLock } from '../../utils/learningDirection'
 import { useT } from '../../i18n'
 
 interface SearchBarProps {
@@ -20,7 +22,9 @@ interface SearchBarProps {
 export function SearchBar({ onWordSelect, onHistorySelect, onForceAi }: SearchBarProps) {
   const t = useT()
   const { query, suggestions, learningDirection, setQuery, setSuggestions, setLearningDirection } = useSearchStore()
-  const { historyEnabled } = useSettingsStore()
+  const settings = useSettingsStore()
+  useInputLanguageStore() // the AI may tell the language of the text on the bar
+  const { historyEnabled } = settings
   const { words: historyWords } = useHistoryStore()
   const { aiCache, aiFullCache, phraseCache } = useResultStore()
   const containerRef = useRef<HTMLFormElement>(null)
@@ -30,9 +34,15 @@ export function SearchBar({ onWordSelect, onHistorySelect, onForceAi }: SearchBa
   const blurDelayRef = useRef<ReturnType<typeof createCancelableDelay> | null>(null)
   if (!blurDelayRef.current) blurDelayRef.current = createCancelableDelay()
   const trimmedQuery = query.trim()
-  const selectedDirectionLabel = learningDirection === 'in' ? 'IN' : 'OUT'
-  const displayedDirection = learningDirection
-  const displayedDirectionLabel = displayedDirection === 'in' ? 'IN' : 'OUT'
+  // Only English lets the user choose. Their choice stays in the store meanwhile.
+  const lock = directionLock(trimmedQuery, settings)
+  const displayedDirection = lock ?? learningDirection
+  const directionLabel = lock === 'irrelevant' ? '—' : lock === 'out' ? 'OUT' : learningDirection === 'in' ? 'IN' : 'OUT'
+  const directionTitle = lock === 'irrelevant'
+    ? t('search.directionForeign')
+    : lock === 'out'
+      ? t('search.directionNative')
+      : t('search.directionToggle').replace('{direction}', directionLabel)
 
   // gap-3 of clearance from the buttons; 110px ≈ 4 lines before the text scrolls.
   // Once the caret leaves, a tall composer is just wasted space over the results —
@@ -198,14 +208,17 @@ export function SearchBar({ onWordSelect, onHistorySelect, onForceAi }: SearchBa
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
-              setLearningDirection(learningDirection === 'in' ? 'out' : 'in')
+              if (!lock) setLearningDirection(learningDirection === 'in' ? 'out' : 'in')
               textareaRef.current?.focus()
             }}
-            className="w-[58px] h-10 -ml-1 shrink-0 inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-bold tracking-wide transition-all duration-200 bg-accent/10 text-accent hover:bg-accent/15 active:scale-95"
-            title={t('search.directionToggle').replace('{direction}', selectedDirectionLabel)}
-            aria-label={t('search.directionToggle').replace('{direction}', selectedDirectionLabel)}
+            className={`w-[58px] h-10 -ml-1 shrink-0 inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-bold tracking-wide transition-all duration-200 ${
+              lock ? 'bg-foreground/5 text-foreground-muted cursor-default' : 'bg-accent/10 text-accent hover:bg-accent/15 active:scale-95'
+            }`}
+            title={directionTitle}
+            aria-label={directionTitle}
+            aria-disabled={lock !== null}
           >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+            {displayedDirection !== 'irrelevant' && <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
               {displayedDirection === 'in' ? (
                 <>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4" />
@@ -217,8 +230,8 @@ export function SearchBar({ onWordSelect, onHistorySelect, onForceAi }: SearchBa
                   <path strokeLinecap="round" strokeLinejoin="round" d="M5 3h14" />
                 </>
               )}
-            </svg>
-            <span>{displayedDirectionLabel}</span>
+            </svg>}
+            <span>{directionLabel}</span>
           </button>
 
           {/* The text always wraps at the full width — the buttons float over the

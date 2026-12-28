@@ -64,7 +64,7 @@ export interface UserLanguageProfile {
     verifiedProductionTexts?: string[]; // 去重归一化原文，最多最近 8 个；模型提供的同名字段不采信
     lastExposedAt?: string;   // ISO，最近一次触碰该弱点的事件时间。缺省 profile.lastUpdated
     learningDirection?: 'in' | 'out'; // 必填于新数据；缺省代表旧数据，隔离不注入 AI
-    learnerLanguage?: 'en' | 'zh' | 'vi'; // 当前有效词典拥有的学习者身份
+    learnerLanguage?: 'en' | 'zh' | 'vi' | `custom:${string}`; // 当前有效词典拥有的学习者身份
   }>;
   
   // 近期探索偏好与思维倾向
@@ -72,7 +72,7 @@ export interface UserLanguageProfile {
     category: string;          // 类别 (例: "phrasal_verbs_with_out", "emotions_in_melbourne")
     searchedItems: string[];   // 关联词汇或短语
     learningDirection?: 'in' | 'out';
-    learnerLanguage?: 'en' | 'zh' | 'vi';
+    learnerLanguage?: 'en' | 'zh' | 'vi' | `custom:${string}`;
   }>;
   
   // AI 归纳的个性化推荐学习节点
@@ -80,7 +80,7 @@ export interface UserLanguageProfile {
     conceptOrWord: string;     // 推荐词或概念 (例: "beyond", "across")
     reason: string;            // 推荐理由 (例: "你近期频繁追问 out 的空间延伸，推荐拓展对比 beyond")
     learningDirection?: 'in' | 'out';
-    learnerLanguage?: 'en' | 'zh' | 'vi';
+    learnerLanguage?: 'en' | 'zh' | 'vi' | `custom:${string}`;
   }>;
 }
 ```
@@ -89,18 +89,21 @@ export interface UserLanguageProfile {
 
 ## 4. 智能事件触发与蒸馏剪枝算法 (Event-Driven & Pruning Engine)
 
+> **哪些查询计入 `lookup`**：单词，以及词典里查得到的词组，在 `App.handleWordSelect` 记录；词典没有的词组和句子由 AI 结果返回后记录（`recordSentenceCorrectionEvent`）。点开历史不重复计入。语言要等 AI 判断时，判断回来后才写入（`afterLanguageCheck`）。词组和句子在 10 分钟内重复查（✨、重试、再搜一次）只算一条，按「原文 + 方向 + 学习者语言」判断；信息更多的记录（订正 > 产出 > 查词）替换原来那条（`queueEvidence`）。
+
 ### 4.0 IN / OUT / Irrelevant 路由（Evidence Ownership）
 
 `src/utils/learningDirection.ts` 的 `resolveLearningRoute(query, selectedDirection, dictionaryRoutingSettings)` 与 `src/services/dictionaryContext.ts` 的 `resolveLearnerLanguagePolicy(query, settings)` 共同构成唯一基础规则。二者都必须读取当前查询类型的 Monolingual 覆盖，不能只看 Main Dictionary：
 
 | 有效词典 | Profile 学习者语言 | 可进入画像的查询语言 | 路由含义 |
 |---|---|---|---|
-| 英汉 `en-zh` | `zh` | English + 中文 | 英文与中文都服从搜索栏提交瞬间的 IN / OUT；中文 OUT 只代表表达需求 |
-| 英越 `en-vi` | `vi` | English + 越南语 | 英文与越南语都服从搜索栏提交瞬间的 IN / OUT；越南语 OUT 只代表表达需求 |
+| 英汉 `en-zh` | `zh` | English + 中文 | 英文服从搜索栏提交瞬间的 IN / OUT；中文固定 OUT，只代表表达需求 |
+| 英越 `en-vi` | `vi` | English + 越南语 | 英文服从搜索栏提交瞬间的 IN / OUT；越南语固定 OUT，只代表表达需求 |
+| 其他语言 `other`（自填） | `custom:<英文名>` | English + 该语言 | 同上：英文服从按钮，母语固定 OUT |
 | 英英 `en-en` | `en` | English only | 英文服从搜索栏 IN / OUT；不存在中文或越南语辅助语言 |
 | 与有效词典无关的其他语言 / 非语言 | — | — | `irrelevant`：查询照常工作，但不入队、不诊断、不注入或显示 Profile 洞察 |
 
-搜索栏只显示一个可切换状态，不要求用户每次先选用途。`settingsStore.defaultLearningDirection` 决定冷启动默认值，`searchStore.learningDirection` 保存下一次提交使用的会话选择。方向钮始终可点：输入中、结果已返回、辅助语言或 irrelevant 查询都不会把它锁死。提交处理器必须在第一个异步等待前冻结 `directionSnapshot` 并解析成该条查询的 `LearningRoute`；之后切换按钮只影响下一次提交，不得反改在途 Prompt、订正事件或 lookup 证据。越南语无重音文本只有在出现足够的常用功能词证据时才认定为越南语，避免法语等拉丁字母语言误入英越画像。
+搜索栏只显示一个可切换状态，不要求用户每次先选用途。`settingsStore.defaultLearningDirection` 决定冷启动默认值，`searchStore.learningDirection` 保存下一次提交使用的会话选择。方向钮只对英语（或空输入）可切换；母语锁定为 OUT，irrelevant 显示「—」，用户自己的选择保留到下一次英语输入。提交处理器必须在第一个异步等待前冻结 `directionSnapshot` 并解析成该条查询的 `LearningRoute`；之后切换按钮只影响下一次提交，不得反改在途 Prompt、订正事件或 lookup 证据。越南语无重音文本只有在出现足够的常用功能词证据时才认定为越南语，避免法语等拉丁字母语言误入英越画像。
 
 Profile 仍是一份 `UserLanguageProfile`，不是多本互不相识的账；每条新证据同时用 `learningDirection` 与 `learnerLanguage` 分区。这样可共享总诊断次数、更新时刻和管理入口，同时禁止 IN 材料污染 OUT 写作画像，也禁止英汉、英越、英英之间交叉注入。旧记录缺 `learnerLanguage` 时只兼容归入 `zh`，不得泄漏到 `vi` / `en`。
 

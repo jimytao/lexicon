@@ -37,8 +37,8 @@ export function useSearch() {
     return () => clearTimeout(timer)
   }, [query, setSuggestions])
 
-  /** `direction` tags the history entry; omit it when reopening one, so its tag is kept. */
-  const selectWord = useCallback(async (word: string, direction?: LearningDirection) => {
+  /** `direction` tags the history entry (null = no tag); omit it when reopening one, so its tag is kept. */
+  const selectWord = useCallback(async (word: string, direction?: LearningDirection | null) => {
     skipNextSuggestRef.current = normalizeQuery(word)
     const queryType = detectQueryType(word)
 

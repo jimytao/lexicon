@@ -47,6 +47,7 @@
 | `lexicon-docs/09-ui-ux-design-system.md` | UI/UX 规范、间距、反模式（**改 UI 必读**） |
 | `lexicon-docs/12-learner-evidence-audit.md` | 2026-10-29 基线、问题证据、气泡要求、执行 / 验收与 10-30 文档覆盖复核；附三库比对报告（后续改动先查此记录） |
 | `lexicon-docs/13-history-direction-tag.md` | 历史记录的 IN / OUT 标记：需求日志、plan、测试设计与变异 / 蜕变验证结果（改方向或历史逻辑前先读） |
+| `lexicon-docs/14-other-native-language.md` | 自填母语（主词典 Other language）与「标签由输入语言决定」：规则、plan、测试与变异结果（改语言识别前先读） |
 | `lexicon-docs/10-browser-extension.md` | 浏览器扩展（MV3）：**P0–P4 已完成，待 Chromium 人工验收与商店提交**（动扩展相关代码前必读） |
 | `lexicon-docs/README.md` | docs 目录总览 |
 | `workflow.md`（根目录） | 发版 SOP（版本号、Release Notes、打包） |
@@ -199,7 +200,10 @@ Tauri 2（PC: Windows 本地构建 / macOS GitHub Actions 云端构建）
 - 双语：`public/assets/databases/lexicon.db`（OALD9，约 52k）
 - 英英：`public/assets/databases/lexicon_en.db`（OALD10，约 84k）
 - 英越：`public/assets/databases/lexicon_vi.db`（SPDict，约 83k，含越南语反向索引）
-- Main Dictionary 可选英汉 / 英越 / 英英；单词、短语、句子的 Monolingual 开关按查询类型直接覆盖为英英，不再有 Auto Switch 开关。DB 与 AI 共用 `resolveDictionaryContext`；Profile / Prompt 通过 `resolveLearnerLanguagePolicy` 从同一有效词典解析学习者身份（英汉=`zh`、英越=`vi`、英英=`en`，无辅助语言）。
+- Main Dictionary 可选英汉 / 英越 / 英英 / Other language（用户自填 `customNativeLanguage`，没有词典文件，`dictionaryTarget` 为 `null`，全部走 AI，不得加载或下载词库）；单词、短语、句子的 Monolingual 开关按查询类型直接覆盖为英英，不再有 Auto Switch 开关。DB 与 AI 共用 `resolveDictionaryContext`；Profile / Prompt 通过 `resolveLearnerLanguagePolicy` 从同一有效词典解析学习者身份（英汉=`zh`、英越=`vi`、英英=`en`，无辅助语言；自填=`custom:<英文名>`）。
+- **词典页的查询词是用户提交的原文，不是 `wordResult.word`**：反查（`委婉` → `at rest`）时两者不同。发 AI、读缓存、写历史都用原文，见 `dictionaryPageQuery`。
+- **中文反查只走 `reverseMatches`**（`services/reverseLookup.ts`），查词和下拉共用。查词只接受释义正好等于输入的词条（`exact`），否则返回 null 交给 AI，不要退回「包含即命中」。
+- **输入语言只由 `classifyInput`（`src/utils/inputLanguage.ts`）判断**：标签、画像与 prompt 的 `lang` 都用它，勿直接用 `detectLanguage` 判断是否英语 / 母语。顺序是：文字本身能确定的 → AI 的判断（`inputLanguageStore`）→ 母语 / 英语。`needsLanguageCheck` 为真时第一步请求会问 `inputLanguage`；写画像前先经 `afterLanguageCheck`，提交后的方向用 `settledRoute` 取，不要一直用提交时的值。
 - **学习者母语契约**：所有 AI Prompt 的解释语言只从 `src/services/nativeLanguage.ts` 的注册表读取（`getNativeLanguage(explanationLanguage)` → `spec.name` 插入英文模板，末尾统一追加 `buildNativeLanguageContract(spec)`）。**禁止**在 Prompt 代码里写 `isMono ? … : 中文` 或 `=== 'vi'` 之类的语言分支；新增语言只加注册表条目 + 主词典映射。详见 `lexicon-docs/04-ai-schema.md`「学习者母语契约」。
 
 ### 发音
@@ -215,7 +219,7 @@ Tauri 2（PC: Windows 本地构建 / macOS GitHub Actions 云端构建）
 
 - 类型与表：`UserLanguageProfile`、`UserWordMemory`、`user_word_memory` 等（见 `08`）
 - 服务：`src/services/profile.ts`；开关 `enableProfileDiagnostic`
-- **证据分轨**：同一个 Profile 内同时以 `learningDirection: 'in' | 'out'` 与 `learnerLanguage: 'en' | 'zh' | 'vi'` 分隔输入 / 输出和词典语言；旧的无方向数据禁止注入 prompt，旧的无语言数据只兼容中文分区。英文与当前有效词典的辅助语言均服从手动 IN / OUT；英英没有辅助语言，其他外语归 `irrelevant`。方向按钮始终可切换，搜索必须在首个异步等待前冻结提交时 route，后续切换只影响下一条查询。
+- **证据分轨**：同一个 Profile 内同时以 `learningDirection: 'in' | 'out'` 与 `learnerLanguage: 'en' | 'zh' | 'vi' | 'custom:…'` 分隔输入 / 输出和词典语言；旧的无方向数据禁止注入 prompt，旧的无语言数据只兼容中文分区。只有英文服从手动 IN / OUT；母语固定 `out`；其他外语归 `irrelevant`，历史不带标签；英英没有母语。输入母语或其他外语时方向按钮锁定（`directionLock`），用户自己的选择保留。搜索必须在首个异步等待前冻结提交时 route，后续切换只影响下一条查询。
 - **诊断触发**：AI 追问只入队 + 90s idle / 硬边界（换词、Lookup↔Core、离 Dictionary、pagehide）再 flush；只有存在实质修改的 OUT 英文订正即时；查词累计 12；诊断固定事件快照，成功只删该快照并按剩余 lookup 重算计数；冷启动对含 chat/sentence/production 的队列续跑。正确且无需实质订正的 OUT 英文记 production，延迟归纳而非即时判错；本轮全部方向及三数组完整验收才出队，预算外记录保留。
 - **Profile 注入**：`buildProfilePromptContext(variant, route, learnerLanguage)` 只读取同方向同语言证据并排除 mastered；compact 最多 3 条热弱点 + 2 条探索方向，full 最多 6 条 active 弱点 + 3 条探索方向，均只能补充而不能取代标准分析。
 - **学习者证据 Harness（`src/harness/`，硬约束）**：凡是「AI 被告知关于学习者的内容」和「App 接受的 AI 关于学习者的结论」都必须经 harness。两种标签都由代码打、AI 只读：来源（`<learner_original>` / `<external_material>` / `<ai_generated>` / `<learner_question>`）与 IN / OUT 方向。结果页气泡是可省略的学习联系：回顾、不同结构的对比或一句延伸均可，AI 自选，无数量要求，不得做成必出评分。必须经 `gateProfileInsight`；历史联系用真实 referenceId，表现判断还需本人英文片段，AI correctForm / 问句中的引述不算自主输出；批量诊断按方向分键返回、由所在键盖方向章、无新证据的方向不许改写、置信度上升必须有绑定 OUT 表达事件 ID 的 `improvementQuote`；mastered 至少有两条不同原文的已验证输出。Harness 模块保持纯函数，存储与 flush 时机留在 `profile.ts`。历史检索串未验证，不可当成权威词义；无依据不得为旧查询编造释义。详见 `08` §4.2.1b。

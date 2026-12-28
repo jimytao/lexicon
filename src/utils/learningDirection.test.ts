@@ -7,10 +7,10 @@ describe('resolveLearningRoute', () => {
     expect(resolveLearningRoute('I wrote this sentence myself', 'out', 'en-zh')).toBe('out')
   })
 
-  it('lets the selected direction own the active learner language', () => {
-    expect(resolveLearningRoute('我想礼貌地拒绝他', 'in', 'en-zh')).toBe('in')
+  it('always treats the learner’s own language as OUT', () => {
+    expect(resolveLearningRoute('我想礼貌地拒绝他', 'in', 'en-zh')).toBe('out')
     expect(resolveLearningRoute('我想礼貌地拒绝他', 'out', 'en-zh')).toBe('out')
-    expect(resolveLearningRoute('Tôi muốn diễn đạt điều này', 'in', 'en-vi')).toBe('in')
+    expect(resolveLearningRoute('Tôi muốn diễn đạt điều này', 'in', 'en-vi')).toBe('out')
     expect(resolveLearningRoute('Tôi muốn diễn đạt điều này', 'out', 'en-vi')).toBe('out')
   })
 
@@ -43,13 +43,13 @@ describe('resolveLearningRoute', () => {
   })
 
   it('recognises unaccented Vietnamese conservatively and rejects accented non-Vietnamese text', () => {
-    expect(resolveLearningRoute('toi muon noi dieu nay', 'in', 'en-vi')).toBe('in')
+    expect(resolveLearningRoute('toi muon noi dieu nay', 'in', 'en-vi')).toBe('out')
     expect(resolveLearningRoute('Bonjour, je voudrais un café', 'in', 'en-vi')).toBe('irrelevant')
   })
 
   it('accepts a single high-confidence accented Vietnamese support word', () => {
-    expect(resolveLearningRoute('không', 'in', 'en-vi')).toBe('in')
-    expect(resolveLearningRoute('café', 'in', 'en-vi')).toBe('irrelevant')
+    expect(resolveLearningRoute('không', 'in', 'en-vi')).toBe('out')
+    expect(resolveLearningRoute('corazón', 'in', 'en-vi')).toBe('irrelevant')
   })
 
   it('falls back conservatively for empty or non-linguistic input', () => {
