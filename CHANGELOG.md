@@ -14,16 +14,18 @@
 9. **修复：输入中文后切换 AI Lookup / Pure Core 或点重试，会查成另一个词**：例如输入 `委婉`，切到 Pure Core 后标题是委婉，内容却是词典反查到的 `at rest`，还会多发请求、在历史里多出一条。现在始终按你输入的原词查。
 10. **修复：在词典结果页输入新词、没按回车就点 AI Lookup / Pure Core，显示的仍是旧词的内容**，现在会查新词。
 11. **中文反查更准**：在 Instant 里输入中文，优先给释义正好是这个词、而且更常用的英文词，例如 `拒绝` → `refuse`（原来是 `abnegation`）、`礼貌` → `courtesy`（原来是 `allow me`）。下拉建议用同一套排序，并显示匹配到的那条释义。词典里没有正好对应的词时（如 `上网`、`委婉`）不再硬给一个，改为交给 AI。
-12. **修复：查完词组后点 ✨ 或重试，学习画像会多记一条**。同一个词组或句子、同一方向，10 分钟内只记一条；后来得到的订正会替换原来那条。
-13. 英越用户输入越南语单词时，和中文用户一样先确定英文词，Pure Core 会列出英文候选；输入中文时改为翻译成越南语。
+12. **越南语反查更准，并且有了下拉建议**：优先给常用的英文词，例如 `tăng` → `increase`（原来是 `tent`）、`tiền` → `money`（原来是 `oof`）。声调标在哪个字母上都能查到（`sức khỏe` / `sức khoẻ`），`cảm ơn` 和不带声调符号的 `mua`、`phim` 也能查到。
+13. **修复：查完词组后点 ✨ 或重试，学习画像会多记一条**。同一个词组或句子、同一方向，10 分钟内只记一条；后来得到的订正会替换原来那条。
+14. 英越用户输入越南语单词时，和中文用户一样先确定英文词，Pure Core 会列出英文候选；输入中文时改为翻译成越南语。
 
 ### 工程与验证
 - 新增 `services/languageNames.ts`（语言名称与识别特征）、`utils/inputLanguage.ts`（`classifyInput`，标签、画像、prompt 共用）、`Settings/NativeLanguageInput.tsx`；`ExplanationLanguage` 增加 `custom:<名称>`，`dictionaryTarget` 可为 `null`。设计、测试清单与变异结果见 `lexicon-docs/14-other-native-language.md`。
 - 新增 `utils/hanOrigin.ts`（按 GB2312 / Big5 / JIS X 0208 区分中日文用字）、`stores/inputLanguageStore.ts`（AI 的判断；`HistoryEntry.language` 随历史保存）。第一步识别请求只在需要时多返回 `inputLanguage`。
 - `utils/searchPath.ts` 新增 `dictionaryPageQuery`：词典页的 AI 标签以提交的原词为准，不用 `wordResult.word`（反查时是另一个词）。
 - 新增 `services/reverseLookup.ts`：词典没有词频，用义项位置、例句数、例句译文里出现该词的次数估计常用程度。用 172 个常用中文词评估，其中 86 个没有参与调参：首选词合适的由 8 个增至 70 个，前 5 个里有合适词的为 82 个。
+- 越南语反查同样走 `reverseMatches`，不再读词典里的 `reverse_lookup` 表。英越词典例句很少，常用程度改用 `services/commonEnglishWords.ts`（7,782 词，61 KB，由 `scripts/gen-common-words.mjs` 从英汉词典的例句数生成）。用 98 个没有参与调参的常用词评估：首选词合适的由 48 个增至 83 个，查不到的由 9 个减至 1 个。
 - `services/profile.ts` 新增 `queueEvidence`：词组和句子的重复记录在这里合并；单词和追问不受影响。
-- 78 个测试文件 / 1034 项通过，`tsc -b`、Web 与扩展构建通过，ESLint 0 错误。中文用户的 20 条真实请求体中 19 条与改动前逐字相同，另 1 条只多了询问语言的一条规则。真实模型的回答质量、Android / iOS 实机未测试。
+- 79 个测试文件 / 1052 项通过，`tsc -b`、Web 与扩展构建通过，ESLint 0 错误。中文用户的 20 条真实请求体中 19 条与改动前逐字相同，另 1 条只多了询问语言的一条规则。真实模型的回答质量、Android / iOS 实机未测试。
 
 ## 2026-12-22 — 设置页不再出现两条滚动条；安卓正式版关闭网页调试 (v0.9.36)
 

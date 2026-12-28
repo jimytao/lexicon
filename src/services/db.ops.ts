@@ -8,7 +8,7 @@ import {
 } from '../utils/aiConversations'
 import { useSettingsStore } from '../stores/settingsStore'
 import { resolveDictionaryContext, type DictionaryTarget } from './dictionaryContext'
-import { reverseMatches } from './reverseLookup'
+import { CHINESE, VIETNAMESE, reverseMatches, type ReverseLanguage } from './reverseLookup'
 
 export type SqlValue = string | number | null | Uint8Array
 export type { DictionaryTarget } from './dictionaryContext'
@@ -294,6 +294,12 @@ export function resolveDictionaryTarget(queryText: string): DictionaryTarget | n
   return resolveDictionaryContext(queryText, useSettingsStore.getState()).dictionaryTarget
 }
 
+/** The language to look the text up from, once it is not an English entry. */
+function reverseLanguage(text: string): ReverseLanguage | null {
+  if (/[\u4e00-\u9fa5]/.test(text)) return CHINESE
+  return resolveDictionaryTarget(text) === 'envi' ? VIETNAMESE : null
+}
+
 export async function suggestWithRunner(
   runner: SqlRunner,
   prefix: string,
@@ -301,14 +307,20 @@ export async function suggestWithRunner(
 ): Promise<SuggestItem[]> {
   const lp = normalizeQuery(prefix)
   if (!lp) return []
+  const language = reverseLanguage(lp)
+  const english = language === CHINESE ? [] : await suggestEnglish(runner, lp, limit)
+  // Vietnamese shares the alphabet with English, and "mua" has no accent to tell it by: English goes first.
+  if (english.length > 0 || !language) return english
+  try {
+    return (await reverseMatches(runner, lp, language)).slice(0, limit).map(({ word, zh }) => ({ word, zhBrief: zh }))
+  } catch {
+    return []
+  }
+}
+
+async function suggestEnglish(runner: SqlRunner, lp: string, limit: number): Promise<SuggestItem[]> {
   const hasSpace = lp.includes(' ')
   try {
-    const isChinese = /[\u4e00-\u9fa5]/.test(lp)
-
-    if (isChinese) {
-      return (await reverseMatches(runner, lp)).slice(0, limit).map(({ word, zh }) => ({ word, zhBrief: zh }))
-    }
-
     if (!hasSpace) {
       const results = await runner.exec(
         `SELECT word, zh_brief FROM suggest
@@ -434,29 +446,15 @@ export async function lookupWithRunner(
       if (result) return result
     }
 
-    const isChinese = /[\u4e00-\u9fa5]/.test(lw)
-    if (isChinese) {
+    const language = reverseLanguage(lw)
+    if (language) {
       // Only a meaning that is the text itself; a word that merely mentions it would be a wrong answer.
-      const mapped = (await reverseMatches(runner, lw)).find((match) => match.exact)
+      const mapped = (await reverseMatches(runner, stripped, language)).find((match) => match.exact)
       if (mapped) {
         result = await performLookup(mapped.word)
         if (result) return result
       }
     }
-
-    // Optional bilingual dictionaries may expose an exact reverse index.
-    // Older databases do not have this table, so keep the probe best-effort.
-    try {
-      const reverseRes = await runner.exec(
-        `SELECT word FROM reverse_lookup WHERE term = ? ORDER BY rank, length(word), word LIMIT 1`,
-        [lw.toLocaleLowerCase('vi')]
-      )
-      const mapped = reverseRes[0]?.word
-      if (typeof mapped === 'string') {
-        result = await performLookup(mapped)
-        if (result) return result
-      }
-    } catch { /* reverse index is optional */ }
 
     return null
   } catch {
