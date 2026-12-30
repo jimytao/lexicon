@@ -240,4 +240,6 @@ npx cap sync android && cd android && ./gradlew assembleRelease
 
 ## License
 
-[MIT License](LICENSE)
+本项目的源代码以 [MIT License](LICENSE) 授权。
+
+MIT 授权**不包括** `public/assets/databases/` 下的词典数据，以及随安装包和 Release 分发的同一份数据。词典内容的版权归各自权利人所有（牛津高阶英汉双解词典第 9 版、Oxford Advanced Learner's Dictionary 第 10 版归牛津大学出版社及相关权利人，SPDict 归其作者），本项目无权对其再授权。第三方依赖各自适用其原有许可证。

@@ -3,6 +3,7 @@ name = "lexicon"
 version = "0.9.37"
 description = "Lexicon — English learning tool for Chinese speakers"
 authors = ["Julian"]
+license = "MIT"
 edition = "2021"
 
 [lib]

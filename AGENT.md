@@ -369,6 +369,7 @@ Tauri 2（PC: Windows 本地构建 / macOS GitHub Actions 云端构建）
 - Rust：1.94+（Tauri）
 - Android SDK：Capacitor Android 打包需要
 - 词库 MDX **不进 git**（版权）；转换后的 `public/assets/databases/*.db` 进 git
+- 许可证：源代码为 MIT（根目录 `LICENSE`）；**词典数据不在 MIT 范围内**，版权归原权利人（见 README「License」）
 
 ---
 

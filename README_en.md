@@ -242,4 +242,6 @@ For release and workflow guidelines, see [`workflow.md`](./workflow.md) and [`AG
 
 ## License
 
-[MIT License](LICENSE)
+The source code of this project is released under the [MIT License](LICENSE).
+
+The MIT License does **not** cover the dictionary data in `public/assets/databases/`, or the same data distributed in installers and releases. That content belongs to its respective rights holders (Oxford Advanced Learner's Dictionary 9th bilingual and 10th editions: Oxford University Press and related rights holders; SPDict: its authors), and this project cannot relicense it. Third-party dependencies remain under their own licenses.
